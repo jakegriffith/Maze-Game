@@ -63,7 +63,7 @@ All wording lives in `src/screens/` and `src/main.js` and can be changed freely.
 
 ## Visual Language
 
-Like a Kindle: black on off-white (`#f5f0e8`), Georgia serif only, thin lines, large type, lots of whitespace. No color, gradients, shadows or animation. Changes happen instantly, like an e-ink refresh. Designed for a phone in portrait first.
+Like a Kindle: black on off-white (`#f5f0e8`), Georgia serif only, thin lines, large type, lots of whitespace. No color (except the Red and Blue team colours in the battle), gradients, shadows or animation. Changes happen instantly, like an e-ink refresh. Designed for a phone in portrait first.
 
 ---
 
