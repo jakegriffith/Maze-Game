@@ -1,4 +1,5 @@
-// Round 4 brief: the battle. Which team you're on, who's with you, the rules.
+// Round 4 brief: the battle. Which team you're on, who's with you, the rules
+// (no knockouts: the winner of a collision brings the loser onto their team).
 // onReady() when the player taps Ready.
 
 import { config } from '../config.js'
@@ -13,11 +14,17 @@ export function mountBattle(container, round, team, teammateNames, opponentCount
       <p class="screen-body">You are on <span class="team-name"></span>.</p>
       <p class="screen-body team-list"></p>
       <p class="screen-body">
-        Everyone can see everyone now.<br>
-        If you run into someone from the other team,<br>
-        whoever hits harder wins.<br>
-        The other is out.<br>
-        Last team standing wins.
+        No one is knocked out.<br>
+        Win a collision and<br>
+        they join your team.
+      </p>
+      <p class="screen-body">
+        Stay near your team:<br>
+        more of you wins.<br>
+        Hit from the side or behind.<br>
+        Head-on hits bounce.<br>
+        It ends when everyone<br>
+        is on one team.
       </p>
       <button>Ready</button>
     </div>

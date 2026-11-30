@@ -78,9 +78,12 @@ function runSolo() {
 // linked with. The round ends when everyone is linked into one group.
 // Pairs merge into groups of 4; if nobody is ready to join
 // within config.mergeWaitSeconds, the group carries on as it is.
-// Round 4: two teams share one maze; everyone is visible. When Red and
-// Blue touch, whoever was moving harder into the other knocks them out.
-// Last team with anyone left wins. The maze grows with the number of players.
+// Round 4: two teams share one maze; everyone is visible, and speed builds
+// up gradually. No one is knocked out: when Red and Blue touch, the one with
+// more teammates nearby wins (or, if equal, whoever was moving harder into
+// the other), and the loser joins the winner's team. An even head-on hit
+// bounces both apart. It ends when everyone is on one team. The maze grows
+// with the number of players.
 //
 // Backstage (backstage.html) runs the session: after entering a name you wait
 // at the gate ("Waiting for the game to begin.") until Start, or in Holding
@@ -146,8 +149,11 @@ async function runMultiplayer() {
     mergeKey: null,      // the merge this phone is running as group leader
     mergeTimers: [],
     battle: false,       // this round is the Red vs Blue battle
-    out: false,          // battle: I've been knocked out
-    decided: new Set(),  // battle: collisions I've already judged
+    decided: new Set(),  // battle: players I'm touching and have already judged
+    myTeam: null,        // battle: my team as last seen (to notice a change)
+    lastBounce: null,    // battle: id of the last bounce I applied
+    noticeTimer: null,
+    notice: null,        // battle: the line shown above the pad, if any
     battlePlayers: {},   // battle: latest player records
     session: null,       // /lobby/session (backstage start gate)
     unsubSession: null,
@@ -165,7 +171,7 @@ async function runMultiplayer() {
   let loopId = 0
   let posWriteTs = 0
   let wakeLock = null
-  if (debug) window.__room = () => ({ id: S.roomId, uid: S.uid, room: S.room, phase: S.phase })
+  if (debug) window.__room = () => ({ id: S.roomId, uid: S.uid, room: S.room, phase: S.phase, notice: S.notice, bounced: S.lastBounce })
 
   goToEntry()
 
@@ -370,7 +376,9 @@ async function runMultiplayer() {
     S.otherNames = ids.filter(id => id !== S.uid).map(id => players[id].name)
 
     // Backstage ended the battle with the current standings
-    if (room.winner && room.mode === 'battle') return battleOver(room.winner, players[S.uid].team)
+    if (room.winner && room.mode === 'battle') {
+      return battleOver(room.winner === 'tie' ? 'Neither team wins.' : `${cap(room.winner)} wins.`, players[S.uid])
+    }
 
     if (S.phase === 'joining') {
       // Moved into a group that has already finished this round: wait with them
@@ -470,9 +478,11 @@ async function runMultiplayer() {
     const me = players[S.uid]
     const grid = S.room.grid || config.gridSize
     S.battle = S.room.mode === 'battle'
-    S.out = false
     S.decided = new Set()
+    S.myTeam = me.team || null
+    S.lastBounce = S.room.bounces?.[S.uid]?.id || null
     input.setDisabled(null)
+    setNotice(null)
 
     // Start spot: corners/edges in finding rounds; your team's edge in the battle
     const start = S.battle
@@ -480,6 +490,7 @@ async function runMultiplayer() {
       : slotCell(me.slot, grid, grid)
     game = createGame(mazeCanvas, () => {}, start)
     game.start(mp.seedFor(S.roomId, S.stage), grid)
+    game.setAccelerate(S.battle || config.accelerateAllRounds)
     if (debug) window.__maze = game
 
     hideAllScreens()  // reveals the maze behind the overlays
@@ -517,63 +528,120 @@ async function runMultiplayer() {
     }
   }
 
-  // Battle: everyone still in is drawn in their team colour; check for a winner
+  // Battle: everyone drawn in their current team colour. Notice my own team
+  // changing, apply any bounce, and end when everyone is on one team.
   function updateBattle(room, players) {
     if (!game) return
-    const out = room.out || {}
-    const myTeam = players[S.uid].team
+    const me = players[S.uid]
     S.battlePlayers = players
 
-    if (out[S.uid] && !S.out) {
-      S.out = true
-      input.setDisabled('You\u2019re out.\nWatch your team.')
+    if (S.myTeam && me.team !== S.myTeam) setNotice(`You\u2019re on ${cap(me.team)} now.`)
+    S.myTeam = me.team
+
+    const bounce = room.bounces?.[S.uid]
+    if (bounce && bounce.id !== S.lastBounce) {
+      S.lastBounce = bounce.id
+      bounceTo(bounce.x, bounce.y)
     }
 
     const others = {}
     const balls = []
     for (const [id, p] of Object.entries(players)) {
-      if (id === S.uid || out[id] || p.stage !== S.stage) continue
+      if (id === S.uid || p.stage !== S.stage) continue
       others[id] = { mx: p.x, my: p.y }
       balls.push({ id, color: config[p.team], filled: true })
     }
     game.setOthers(others)
-    game.setScene({ balls, me: { color: config[myTeam], ring: true, hidden: S.out } })
+    game.setScene({ balls, me: { color: config[me.team], ring: true } })
 
-    const alive = (team) => Object.entries(players).some(([id, p]) => p.team === team && !out[id])
-    const red = alive('red')
-    const blue = alive('blue')
-    if (!red || !blue) battleOver(red ? 'red' : blue ? 'blue' : null, myTeam)
+    // Everyone still here is on one team → it's over
+    const teams = new Set(Object.values(players).map(p => p.team))
+    if (teams.size === 1) battleOver(`Everyone is ${cap(me.team)}.`, me)
   }
 
-  // Battle: when I touch someone from the other team, whoever was moving
-  // harder into the other wins. The lower uid of the two judges, so both
-  // phones never disagree.
+  // Battle: when I touch someone from the other team, the lower uid of the
+  // two judges (so phones never disagree), in this order:
+  //   1. more teammates within allyRadius (counting yourself) wins
+  //   2. equal: whoever is moving harder toward the other wins
+  //   3. within tieMargin: no change, both bounce apart
+  // The loser joins the winner's team — unless they changed team in the last
+  // conversionImmunitySeconds, in which case the two just bounce apart.
   function judgeCollisions() {
-    if (S.out) return
     const players = S.battlePlayers
     const me = players[S.uid]
     if (!me) return
     const { mx, my } = game.getPosition()
     const { vx, vy } = game.getVelocity()
+    const touching = new Set(game.touching())
 
-    for (const id of game.touching()) {
+    // Forget anyone I've moved apart from, so a new touch is judged afresh
+    for (const id of S.decided) if (!touching.has(id)) S.decided.delete(id)
+
+    const posOf = (id) => (id === S.uid ? { x: mx, y: my } : players[id])
+    const allies = (id) => {
+      const team = players[id].team
+      const a = posOf(id)
+      return Object.keys(players).filter(other => {
+        const p = players[other]
+        if (p.team !== team || (other !== S.uid && p.stage !== S.stage)) return false
+        const b = posOf(other)
+        return Math.hypot(a.x - b.x, a.y - b.y) <= config.allyRadius
+      }).length
+    }
+    const immune = (p) => p.convertedAt && mp.serverNow() - p.convertedAt < config.conversionImmunitySeconds * 1000
+
+    for (const id of touching) {
       const p = players[id]
       if (!p || p.team === me.team || S.decided.has(id) || S.uid > id) continue
       S.decided.add(id)
+
       const dx = p.x - mx
       const dy = p.y - my
       const d = Math.hypot(dx, dy) || 1
-      const mine   = (vx * dx + vy * dy) / d                       // my speed toward them
-      const theirs = ((p.vx || 0) * -dx + (p.vy || 0) * -dy) / d    // their speed toward me
-      if (Math.abs(mine - theirs) < config.battleTie) {
-        mp.writeOut(S.roomId, S.uid)
-        mp.writeOut(S.roomId, id)
-      } else if (mine > theirs) {
-        mp.writeOut(S.roomId, id)
+
+      let winner = null   // the uid that wins, or null for a tie
+      const mineN = allies(S.uid)
+      const theirN = allies(id)
+      if (mineN !== theirN) {
+        winner = mineN > theirN ? S.uid : id
       } else {
-        mp.writeOut(S.roomId, S.uid)
+        const mine   = (vx * dx + vy * dy) / d                       // my speed toward them
+        const theirs = ((p.vx || 0) * -dx + (p.vy || 0) * -dy) / d    // their speed toward me
+        if (Math.abs(mine - theirs) >= config.tieMargin) winner = mine > theirs ? S.uid : id
+      }
+
+      const loser = winner === null ? null : winner === S.uid ? id : S.uid
+      if (loser && !immune(players[loser])) {
+        mp.convertPlayer(S.roomId, loser, players[loser].team, players[winner].team, winner).catch(console.error)
+      } else {
+        // Bounce apart: each lands bounceCells from where we met, along
+        // the line between us. I move straight away; the other phone moves
+        // when the bounce reaches it.
+        const ux = dx / d
+        const uy = dy / d
+        const cx = (mx + p.x) / 2
+        const cy = (my + p.y) / 2
+        const b = config.bounceCells
+        S.lastBounce = mp.writeBounce(S.roomId, S.uid, cx - ux * b, cy - uy * b)
+        bounceTo(cx - ux * b, cy - uy * b)
+        mp.writeBounce(S.roomId, id, cx + ux * b, cy + uy * b)
       }
     }
+  }
+
+  // Move straight to a spot (cells), stopping at walls
+  function bounceTo(x, y) {
+    const { mx, my } = game.getPosition()
+    game.push(x - mx, y - my)
+  }
+
+  // A short line above the pad ("You're on Blue now."); play carries on
+  function setNotice(text) {
+    clearTimeout(S.noticeTimer)
+    S.notice = text
+    if (!input) return
+    input.setNotice(text)
+    if (text) S.noticeTimer = setTimeout(() => { S.notice = null; input.setNotice(null) }, config.conversionNoticeSeconds * 1000)
   }
 
   function startLoop() {
@@ -591,8 +659,8 @@ async function runMultiplayer() {
       game.step(dt)
       game.draw()
 
-      // Share position + velocity ~12 times a second (not once you're out)
-      if (ts - posWriteTs > 83 && !S.out) {
+      // Share position + velocity ~12 times a second
+      if (ts - posWriteTs > 83) {
         posWriteTs = ts
         const { mx, my } = game.getPosition()
         const { vx, vy } = game.getVelocity()
@@ -681,15 +749,15 @@ async function runMultiplayer() {
     })
   }
 
-  function battleOver(winner, myTeam) {
+  // "Everyone is Blue." / "You started on Red."
+  function battleOver(label, me) {
     if (S.phase === 'finished') return
     finishRoom()
     if (input) input.setDisabled(null)
-    const cap = (t) => (t === 'red' ? 'Red' : 'Blue')
+    setNotice(null)
     showMessage({
-      label: winner === 'tie' ? 'Neither team wins.' :
-             winner ? `${cap(winner)} wins.` : 'No one is left.',
-      body: `You were on ${cap(myTeam)}.`,
+      label,
+      body: `You started on ${cap(me.startTeam || me.team)}.`,
       button: 'Begin again',
       onButton: goToEntry,
     })
@@ -782,6 +850,11 @@ async function runMultiplayer() {
   function releaseWake() {
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null }
   }
+}
+
+// 'red' → 'Red'
+function cap(team) {
+  return team === 'red' ? 'Red' : 'Blue'
 }
 
 // Everyone connected to `start` through links (a chain of hands)

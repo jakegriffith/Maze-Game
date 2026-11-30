@@ -63,6 +63,18 @@
     .screen.visible {
       display: flex;
     }
+    /* A screen too tall for a small phone scrolls instead of being cut off
+       (margin: auto keeps it centred when it fits) */
+    .screen {
+      overflow-y: auto;
+      touch-action: pan-y;
+    }
+    .screen > .screen-inner {
+      margin: auto;
+    }
+    @media (max-height: 700px) {
+      .screen > .screen-inner { gap: 24px; }
+    }
 
     .screen-inner {
       display: flex;

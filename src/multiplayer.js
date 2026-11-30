@@ -15,9 +15,11 @@ import { config, gridFor } from './config.js'
 //   grid                    maze size for the current round
 //   mode                    'battle' for the Round 4 battle room
 //   ended                   'peace' if no opponent ever arrived
-//   out/{uid}               battle: knocked out
+//   changes/{pushId}        battle: every team change {uid, from, to, by, at}
+//   bounces/{uid}           battle: latest bounce for that player {x, y, id} (where to land)
 //   next                    set when this group has merged into another room
-//   players/{uid}           name, slot, x, y, vx, vy, stage, ready (+ team, teamSize in battle)
+//   players/{uid}           name, slot, x, y, vx, vy, stage, ready
+//                           (+ battle: team (current), startTeam, teamSize, convertedAt)
 //   links/{stage}/{a__b}    true once those two balls have touched this round
 //   found/{stage}           true once everyone is linked into one group
 //   stageAt                 when the current round began (for backstage)
@@ -248,8 +250,8 @@ export async function createBattleRoom(myRoomId, myRoom, partnerRoomId) {
 
   const newId = push(ref(db, 'rooms')).key
   const players = {}
-  red.forEach(([uid, p], i)  => { players[uid] = { ...newPlayer(p.name, i), team: 'red',  teamSize: red.length } })
-  blue.forEach(([uid, p], i) => { players[uid] = { ...newPlayer(p.name, i), team: 'blue', teamSize: blue.length } })
+  red.forEach(([uid, p], i)  => { players[uid] = battlePlayer(p.name, i, 'red',  red.length) })
+  blue.forEach(([uid, p], i) => { players[uid] = battlePlayer(p.name, i, 'blue', blue.length) })
 
   await createRoom(newId, {
     mode: 'battle',
@@ -262,6 +264,11 @@ export async function createBattleRoom(myRoomId, myRoom, partnerRoomId) {
   await update(roomRef(myRoomId), { next: newId })
   if (partnerRoom) await update(roomRef(partnerRoomId), { next: newId })
   return newId
+}
+
+// A player in the battle room. startTeam never changes; team does.
+export function battlePlayer(name, slot, team, teamSize) {
+  return { ...newPlayer(name, slot), team, startTeam: team, teamSize }
 }
 
 // Move the room on to the next round (only if it's still on `fromStage`),
@@ -339,10 +346,34 @@ export function writeFound(roomId, stage) {
   set(ref(db, `rooms/${roomId}/found/${stage}`), true)
 }
 
-// Battle: this player has been knocked out
-export function writeOut(roomId, uid) {
-  set(ref(db, `rooms/${roomId}/out/${uid}`), true)
+// Battle: `uid` lost a collision and joins team `to`. Only happens if they
+// are still on `from` (so two phones can't both flip the same player).
+// Every change is logged for the ending (and a later finale).
+export async function convertPlayer(roomId, uid, from, to, by) {
+  const res = await runTransaction(ref(db, `rooms/${roomId}/players/${uid}/team`),
+    (team) => (team === from ? to : undefined))
+  if (!res.committed) return false
+  await update(roomRef(roomId), {
+    [`players/${uid}/convertedAt`]: serverTimestamp(),
+    [`changes/${push(ref(db, 'rooms')).key}`]: { uid, from, to, by, at: serverTimestamp() },
+  })
+  return true
 }
+
+// Battle: a head-on tie bounces both apart. `uid` moves straight to (x, y)
+// (in cells), stopping at walls. Absolute spots, so the bounce still comes
+// out right if the two rolled past each other while it was on its way.
+// Returns the bounce id.
+export function writeBounce(roomId, uid, x, y) {
+  const id = push(ref(db, 'rooms')).key
+  set(ref(db, `rooms/${roomId}/bounces/${uid}`), { x, y, id })
+  return id
+}
+
+// Server time (for conversion immunity, which compares server timestamps)
+let serverOffset = 0
+onValue(ref(db, '.info/serverTimeOffset'), (snap) => { serverOffset = snap.val() || 0 })
+export const serverNow = () => Date.now() + serverOffset
 
 // ── Start gate, holding, left alone (backstage) ──────────────────────
 

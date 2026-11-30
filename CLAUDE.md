@@ -7,7 +7,7 @@ A multiplayer maze game for a digital storytelling class about belonging, moving
 - **Round 1 (pair):** anonymous, no talking. Find each other (touch).
 - **Round 2 (same pair):** names revealed, may call out loud (not look at screens).
 - **Round 3:** pairs merge into groups of 4 (longest-waiting pair; 60 s wait, then carry on as a pair). Touching links; the round ends when everyone is linked; you only see your linked cluster.
-- **Round 4: battle, 4 vs 4.** After R3, groups queue for any other team (60 s, else peaceful ending). Red (claimer) vs Blue, everyone visible in team colours. Collision: higher speed toward the other wins; within `battleTie` both are out. Last team with anyone in wins.
+- **Round 4: battle, 4 vs 4.** After R3, groups queue for any other team (60 s, else peaceful ending). Red (claimer) vs Blue, everyone visible in team colours, speed builds over `accelSeconds`. No knockouts: collision loser converts to the winner's team. Order: more teammates within `allyRadius` (incl. self) → else higher speed toward the other → within `tieMargin` both bounce `bounceCells` from the meeting point. `conversionImmunitySeconds` after a change (losing then = bounce). Ends when all present players share a team: "Everyone is Blue." / "You started on Red." 
 - The maze grows with player count (`config.mazeSizes`: 2→12, 4→15, 8→18, 12→22). Ball size and speed are in cell units.
 
 Many groups play at once on a rolling basis. Entry is through a QR code on a separate display screen.
@@ -30,7 +30,7 @@ Many groups play at once on a rolling basis. Entry is through a QR code on a sep
 
 ## Current State
 
-Rounds 1–3 (pairs → groups of 4) + Round 4 Red vs Blue battle (4 vs 4) are built, plus the backstage dashboard (start gate, Holding, live view, overrides, Reset), tested with 8 headless phones + backstage page against real Firebase (rig was puppeteer in the scratchpad; not in repo). Verified end to end with 8 headless-Chrome "phones" against real Firebase: groups 2→4, grids 12→15→18, battle formation, a charge KO, both-out ties, and "Red wins." Not yet played on real phones. `phone.html?debug` exposes `window.__maze` (game: `teleport`, `grid`, set when a round starts) and `window.__room()` ({id, uid, room, phase}, from page load) for automated tests.
+Rounds 1–3 (pairs → groups of 4) + Round 4 Red vs Blue battle (4 vs 4) are built, plus the backstage dashboard (start gate, Holding, live view, overrides, Reset), tested with 8 headless phones + backstage page against real Firebase (rig was puppeteer in the scratchpad; not in repo). Verified end to end with 8 headless-Chrome "phones" against real Firebase: groups 2→4, grids 12→15→18, battle formation, and the conversion battle (numbers beat speed, side hit converts, even head-on bounces, "Everyone is Blue."). Not yet played on real phones. `phone.html?debug` exposes `window.__maze` (game: `teleport`, `grid`, `maze`, set when a round starts) and `window.__room()` ({id, uid, room, phase, notice, bounced}, from page load) for automated tests. Firebase throttles anonymous sign-ups per IP: heavy test runs eventually get "Could not connect."; wait it out.
 
 ## Pages (local: `python3 -m http.server 8000`)
 
@@ -45,15 +45,19 @@ Rounds 1–3 (pairs → groups of 4) + Round 4 Red vs Blue battle (4 vs 4) are b
 src/
   config.js           — single config object with all tunable values (DO NOT change without tuning)
                         ballSize (cell fraction), speed (cells/s), mazeSizes + gridFor(),
-                        lastLinkRound 3, battleRound 4, maxGroup 4, mergeWaitSeconds 60, battleTie, red/blue
+                        lastLinkRound 3, battleRound 4, maxGroup 4, mergeWaitSeconds 60, red/blue,
+                        accelSeconds, accelerateAllRounds, allyRadius, tieMargin, bounceCells,
+                        conversionImmunitySeconds, conversionNoticeSeconds
   maze.js             — seeded RNG (mulberry32) + recursive backtracker maze generator
   game.js             — canvas rendering, collision detection, game loop
                         createGame(canvas, onWin, 'solo' | [col,row]); start(seed, grid)
                         slotCell() (finding rounds), teamCell() (battle start spots)
-                        setDirection(dx,dy), getPosition(), getVelocity() (cells/s),
-                        setOthers(), setScene({balls, lines, me}), touching(), teleport()
+                        setDirection(dx,dy), setAccelerate(on), getPosition(), getVelocity() (cells/s),
+                        setOthers(), setScene({balls, lines, me}), touching(), push(dx,dy) (wall-safe),
+                        teleport(), maze (debug)
   input.js            — D-pad drawn on pad canvas (touch by angle from centre, corners = diagonal,
-                        multi-touch), mouse, arrow keys → getDirection(); draw(); setDisabled(text)
+                        multi-touch), mouse, arrow keys → getDirection(); draw(); setDisabled(text);
+                        setNotice(text) (line above the pad, play continues)
   tuning.js           — hidden tuning panel (T key or top-right corner tap); solo only
   router.js           — showScreen(name) / hideAllScreens() — toggles fixed overlay divs
   firebase.js         — Firebase init, exports db, auth, signIn()
@@ -62,7 +66,7 @@ src/
   admin.js            — dashboard operations: startSession, sweepGate, letIn, pairNow, moveInto, mergeNow,
                         battleNow, sendOn, endRound, removePlayer, resetSession
   multiplayer.js      — joinLobby(), joinQueue/leaveQueue ('groups' | 'battles'), createMergedRoom,
-                        createBattleRoom, advanceStage (room transaction, sets grid), endPeacefully, writeOut,
+                        createBattleRoom, advanceStage (room transaction, sets grid), endPeacefully, convertPlayer, writeBounce, serverNow,
                         presence (onDisconnect marks player `gone`), writePosition/Ready/Link/Found, leaveRoom,
                         createRoom (also writes the /lobby/rooms index), watchSession/joinPeople/watchPerson
   main.js             — phone.html entry: ?solo → runSolo(), else → runMultiplayer()
@@ -95,10 +99,11 @@ database.rules.json   — Firebase rules to paste into the console
   mode                    ← 'battle' for the R4 room
   next                    ← merged-into roomId; phones follow it
   ended                   ← 'peace' when no opponent came
-  players/{uid}           ← name, slot, x, y, vx, vy, stage, ready (+ team, teamSize)
+  players/{uid}           ← name, slot, x, y, vx, vy, stage, ready (+ team, startTeam, teamSize, convertedAt)
   links/{stage}/{a__b}    ← finding rounds: touched pair
   found/{stage}           ← finding rounds: link graph connects all present players
-  out/{uid}               ← battle: knocked out
+  changes/{pushId}        ← battle: team change log {uid, from, to, by, at}
+  bounces/{uid}           ← battle: tie bounce landing spot {x, y, id}
 ```
 
 Maze seed = `${roomId}-${stage}`. Positions and velocities are in cells, tagged with stage. Present players = nodes with a `name` and no `gone`.
@@ -117,7 +122,7 @@ Between rounds the group leader (lowest present uid) runs one transaction on a q
 
 If the leader was claimed at the last second, it waits 15 s for `next`, then carries on anyway. A new leader takes over if the leader leaves.
 
-Battle collisions: the lower uid of a touching red/blue pair judges using its own velocity vs the other's last-written velocity. Each phone ends the battle when a team has no present, not-out players.
+Battle collisions: the lower uid of a touching red/blue pair judges (own live pos/vel vs the other's last-written), once per contact (re-judged after they separate). Conversion = transaction on players/{uid}/team only if still `from` (+ convertedAt server time, changes log). Immunity compares server time (`serverNow()`). Tie bounce = absolute landing spots from the meeting point (robust to lag/pass-through); judge moves itself immediately. Each phone ends the battle when all present players share a team.
 
 ## Notes
 

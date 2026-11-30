@@ -19,6 +19,8 @@ export function createPadInput(canvas) {
   let drawnState = ''
   // When set, the pad is replaced by this text and ignores input
   let disabledText = null
+  // A short line drawn above the pad (the pad keeps working)
+  let notice = null
 
   // ── Geometry ───────────────────────────────────────────────────────
 
@@ -75,6 +77,15 @@ export function createPadInput(canvas) {
         ctx.fillText(line, cx, cy + (i - (all.length - 1) / 2) * 34)
       })
       return
+    }
+
+    if (notice) {
+      const top = cy - (3 * arm) / 2
+      ctx.fillStyle = config.ink
+      ctx.font = '18px Georgia, "Times New Roman", serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(notice, cx, Math.max(14, top / 2))
     }
 
     const h = arm / 2
@@ -213,10 +224,16 @@ export function createPadInput(canvas) {
       }
     },
 
-    // Replace the pad with a line of text (e.g. "You're out."); null restores it
+    // Replace the pad with a line of text; null restores it
     setDisabled(text) {
       disabledText = text || null
       touches.clear()
+      draw()
+    },
+
+    // Show a short line above the pad without stopping play; null clears it
+    setNotice(text) {
+      notice = text || null
       draw()
     },
 

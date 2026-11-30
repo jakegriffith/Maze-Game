@@ -187,15 +187,15 @@ function render() {
   }
 
   const roomRows = liveRooms().map(([id, room]) => {
-    const out = room.out || {}
     const battle = room.mode === 'battle'
     const present = presentPlayers(room)
     const names = allNames(room).map(([uid, p]) => {
       const gone = !present[uid]
       const dot = gone ? '○' : '●'
       const colour = battle && p.team ? ` style="color:${config[p.team]}"` : ''
-      const cls = out[uid] ? ' class="out"' : ''
-      return `<span class="name"><span${colour}>${dot}</span> <span${cls}>${esc(p.name)}</span>` +
+      const was = battle && p.startTeam && p.team !== p.startTeam
+        ? ` <span class="moved">(was ${p.startTeam === 'red' ? 'Red' : 'Blue'})</span>` : ''
+      return `<span class="name"><span${colour}>${dot}</span> ${esc(p.name)}${was}` +
         (gone ? `<button data-act="remove" data-id="${esc(id)}" data-uid="${esc(uid)}">Remove</button>` : '') +
         `</span>`
     }).join('')

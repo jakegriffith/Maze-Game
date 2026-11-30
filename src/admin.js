@@ -8,7 +8,7 @@ import { db } from './firebase.js'
 import { config, gridFor } from './config.js'
 import {
   newPlayer, presentPlayers, createRoom, leaveQueue, advanceStage,
-  endPeacefully, writeFound
+  endPeacefully, writeFound, battlePlayer
 } from './multiplayer.js'
 
 const roomRef   = (id)  => ref(db, `rooms/${id}`)
@@ -149,8 +149,8 @@ export async function battleNow(redId, blueId) {
 
   const newId = push(ref(db, 'rooms')).key
   const players = {}
-  red.forEach(([uid, p], i)  => { players[uid] = { ...newPlayer(p.name, i), team: 'red',  teamSize: red.length } })
-  blue.forEach(([uid, p], i) => { players[uid] = { ...newPlayer(p.name, i), team: 'blue', teamSize: blue.length } })
+  red.forEach(([uid, p], i)  => { players[uid] = battlePlayer(p.name, i, 'red',  red.length) })
+  blue.forEach(([uid, p], i) => { players[uid] = battlePlayer(p.name, i, 'blue', blue.length) })
 
   await takeOutOfQueues(redId)
   await takeOutOfQueues(blueId)
@@ -175,12 +175,11 @@ export async function sendOn(queue, roomId) {
   else await advanceStage(roomId, entry.stage)
 }
 
-// Battle standings: players still in, per team
+// Battle standings: connected players on each team right now
 export function standings(room) {
-  const out = room.out || {}
   const count = { red: 0, blue: 0 }
-  for (const [uid, p] of Object.entries(presentPlayers(room))) {
-    if (!out[uid] && count[p.team] !== undefined) count[p.team]++
+  for (const p of Object.values(presentPlayers(room))) {
+    if (count[p.team] !== undefined) count[p.team]++
   }
   return count
 }

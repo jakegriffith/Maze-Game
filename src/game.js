@@ -39,6 +39,11 @@ export function createGame(mazeCanvas, onWin, role = 'solo') {
   let velX = 0
   let velY = 0
 
+  // Acceleration (battle, or every round if config.accelerateAllRounds):
+  // holding a direction builds speed over config.accelSeconds
+  let accelerate = false
+  let held = null   // unit direction being held, or null
+
   // Goal cell (bottom-right corner) — solo only
   let goalX = 0
   let goalY = 0
@@ -61,6 +66,7 @@ export function createGame(mazeCanvas, onWin, role = 'solo') {
     layout()
     velX = 0
     velY = 0
+    held = null
     others = {}
     scene = { balls: [], lines: [], me: {} }
 
@@ -179,11 +185,22 @@ export function createGame(mazeCanvas, onWin, role = 'solo') {
   // ── Game loop ──────────────────────────────────────────────────────
 
   function update(dt) {
-    if (won || scene.me.hidden) return
+    if (won) return
 
-    // Apply friction every frame regardless of input — caller overlays input direction
-    velX *= config.friction
-    velY *= config.friction
+    if (accelerate && held) {
+      // Build speed toward the top speed (the same top speed as the
+      // non-accelerating rounds), keeping it through turns
+      const top = config.speed * config.friction * cellSize
+      const gain = config.accelSeconds > 0 ? (top / config.accelSeconds) * dt : top
+      const s = Math.min(top, Math.hypot(velX, velY) + gain)
+      velX = held.x * s
+      velY = held.y * s
+    } else {
+      // Apply friction every frame regardless of input — caller overlays input direction
+      // (when accelerating and nothing is held, this is the coast to a stop)
+      velX *= config.friction
+      velY *= config.friction
+    }
 
     // Sub-step to prevent tunneling at high speeds or low frame rates
     const r = radius()
@@ -328,7 +345,6 @@ export function createGame(mazeCanvas, onWin, role = 'solo') {
   // thin ink ring so I can pick myself out from my teammates.
   function drawBall() {
     const me = scene.me
-    if (me.hidden) return
     const r = radius()
     ctx.beginPath()
     ctx.arc(ballX, ballY, r, 0, Math.PI * 2)
@@ -357,6 +373,10 @@ export function createGame(mazeCanvas, onWin, role = 'solo') {
     setDirection(dx, dy) {
       if (won) return
       const mag = Math.hypot(dx, dy)
+      if (accelerate) {
+        held = mag > 0 ? { x: dx / mag, y: dy / mag } : null
+        return
+      }
       if (mag > 0) {
         const speed = config.speed * cellSize
         velX = (dx / mag) * speed
@@ -396,7 +416,30 @@ export function createGame(mazeCanvas, onWin, role = 'solo') {
       others = map
     },
 
-    // What to draw: { balls: [{id, color, filled}], lines: [[a, b]], me: {color, ring, hidden} }
+    // Gradual speed-up while a direction is held (true/false)
+    setAccelerate(on) {
+      accelerate = !!on
+      held = null
+    },
+
+    // Move the ball by (dx, dy) cells straight away (a bounce), stopping at
+    // walls, and come to rest
+    push(dx, dy) {
+      const r = radius()
+      const tx = dx * cellSize
+      const ty = dy * cellSize
+      const steps = Math.ceil(Math.hypot(tx, ty) / (r * 0.5)) + 1
+      for (let i = 0; i < steps; i++) {
+        const res = resolveWalls(ballX + tx / steps, ballY + ty / steps, r)
+        ballX = res.x
+        ballY = res.y
+      }
+      velX = 0
+      velY = 0
+      held = null
+    },
+
+    // What to draw: { balls: [{id, color, filled}], lines: [[a, b]], me: {color, ring} }
     setScene(next) {
       scene = { balls: [], lines: [], me: {}, ...next }
     },
@@ -422,6 +465,9 @@ export function createGame(mazeCanvas, onWin, role = 'solo') {
     get cellSize() { return cellSize },
 
     get grid() { return cols },
+
+    // Testing aid: the maze cells ([row][col].walls = [top, right, bottom, left])
+    get maze() { return maze },
 
     get won() { return won },
   }

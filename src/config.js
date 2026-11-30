@@ -8,6 +8,8 @@ export const config = {
   ballSize: 0.31,      // ball radius as a fraction of a cell (0.31 ≈ 10px on a 12×12 phone maze)
   speed: 6.8,          // cells per second while holding a direction
   friction: 0.92,      // velocity multiplier per frame (higher = less friction)
+  accelSeconds: 1.0,   // battle: seconds of holding a direction to reach top speed
+  accelerateAllRounds: false,  // true = Rounds 1–3 speed up gradually too
 
   // Fog of war (0 = no fog / unlimited)
   visibleRadius: 0,
@@ -25,12 +27,22 @@ export const config = {
   //   1–2: pair · 3: group of 4 (find each other)
   //   4: battle — your group of 4 vs another group, Red vs Blue
   // In finding rounds you only see people once you've bumped into them.
-  // In the battle everyone can see everyone.
+  // In the battle everyone can see everyone, and no one is knocked out:
+  // whoever wins a collision brings the other player onto their team.
   lastLinkRound: 3,      // last "find each other" round
   battleRound: 4,        // the battle
   maxGroup: 4,           // groups grow by a pair, up to this size
   mergeWaitSeconds: 60,  // how long to wait for another group / team before carrying on
-  battleTie: 0.5,        // cells/s: if both hit this close in speed, both are out
+
+  // Battle collisions, decided in this order:
+  //   1. more teammates within allyRadius (counting yourself) wins
+  //   2. equal: whoever is moving harder toward the other wins
+  //   3. within tieMargin: no one changes team; both bounce apart
+  allyRadius: 3,                 // cells
+  tieMargin: 0.5,                // cells/s
+  bounceCells: 1.5,              // how far apart a tie pushes the two players
+  conversionImmunitySeconds: 1.0, // after changing team, can't be changed again for this long
+  conversionNoticeSeconds: 3,    // how long "You're on Blue now." shows by the pad
 
   // Backstage (backstage.html)
   backstageRefreshSeconds: 1,  // how often the dashboard redraws

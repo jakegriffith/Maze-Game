@@ -7,7 +7,7 @@ People in the same room scan a QR code on a shared screen. Each gets a maze on t
 - **Round 1 (2 people):** Find your partner. You don't know who they are, you can't see them, and you can't talk.
 - **Round 2 (same 2):** You learn their name and may call out loud (but not look at each other's screens).
 - **Round 3 (4):** Your pair joins another pair. Touching someone **links** you; the round ends when everyone is linked into one group, like a chain of hands. You only see people you've linked with.
-- **Round 4: the battle.** Your group of 4 becomes a team, **Red** or **Blue**, facing another group of 4 in one maze. Everyone can see everyone. When Red and Blue collide, whoever was moving harder into the other wins and the other is out. Last team standing wins.
+- **Round 4: the battle.** Your group of 4 becomes a team, **Red** or **Blue**, facing another group of 4 in one maze. Everyone can see everyone. No one is knocked out: when Red and Blue collide, the winner brings the other player onto their team. Being near your team matters more than reflexes. It ends when everyone is on one team.
 
 The maze grows as more people share it: 12×12 for 2, 15×15 for 4, 18×18 for the 4-vs-4 battle. A battle needs 8 people; bigger audiences simply run several games side by side. Many groups play at once, on a rolling basis.
 
@@ -51,8 +51,8 @@ The maze QR keeps the three big corner squares and the small alignment square so
 12. **The maze.** Your ball is solid. People you've linked with appear as thin hollow rings, joined by thin lines. The round ends when everyone is linked: **"You found each other."**
 13. **"Waiting for another team."** Your 4 wait for another group that has finished Round 3.
 14. **"Round 4. The battle. You are on Red."** It lists your team and how many are on the other side, plus the rules. Ready.
-15. **The battle.** Red starts down the left edge, Blue down the right. Everyone is visible in their team colour, and your own ball has a thin black ring so you can find it. Hit someone from the other team while moving faster into them than they're moving into you, and they're out. If it's close to even, you're both out. If you're out, the pad becomes **"You're out. Watch your team."**
-16. **"Red wins."** / **"Blue wins."** (or **"No one is left."**), with "You were on Red." Begin again returns to the name screen, and from there to Holding.
+15. **The battle.** Red starts down the left edge, Blue down the right. Everyone is visible in their team colour, and your own ball has a thin black ring so you can find it. Holding a direction builds speed over about a second; letting go coasts to a stop. When you collide with someone from the other team (see **Battle Rules** below), the loser joins the winner's team straight away: their ball changes colour on every phone and they play on for their new team, with a short line above their pad: **"You're on Blue now."**
+16. **"Everyone is Blue."** (or Red) when every player still connected is on one team, with **"You started on Red."** (or Blue) underneath. Begin again returns to the name screen, and from there to Holding.
 
 **How groups grow:** after Round 2, a pair joins the longest-waiting other pair to make a group of 4. If nobody is ready within **60 seconds**, the pair carries on to Round 3 as a pair.
 
@@ -60,9 +60,23 @@ The maze QR keeps the three big corner squares and the small alignment square so
 
 **If someone leaves:** the rest of the group keeps playing, and the round ends when everyone still there is linked. If you're the last one left, you see **"The other person left."**, **"Sam left."** or **"Everyone else left."** and a button to find someone new. Every waiting screen also has a small **Leave** link.
 
-**If you step in from backstage:** phones simply follow. A pair you merge or a battle you start moves straight to its intro screen. If you end a round, a finding round counts as found, and a battle ends with the current standings ("Neither team wins." on a draw). Someone you remove whose phone reconnects sees "Your group carried on without you." After a Reset, every phone goes back to "Waiting for the game to begin." with its name kept.
+**Battle Rules.** When two players from different teams touch, it's decided in this order:
+1. **Strength in numbers.** Each player counts their own teammates within `allyRadius` (3 cells), including themselves. More wins.
+2. **If that's equal: whoever is moving harder into the other wins.** Only speed *toward* the other player counts, so hitting someone from the side or behind wins naturally: they aren't moving toward you.
+3. **If that's within `tieMargin`: no one changes team.** Both bounce apart, each landing `bounceCells` (1.5 cells) from where they met (stopping at walls).
 
-All wording lives in `src/screens/` and `src/main.js` and can be changed freely. Maze sizes, group size, waiting time, ball size, speed and team colours are all in `src/config.js` (`mazeSizes`, `maxGroup`, `mergeWaitSeconds`, `ballSize`, `speed`, `red`, `blue`).
+Someone who has just changed team can't be changed again for `conversionImmunitySeconds` (1 second), so collisions don't flip back and forth. If they lose a collision in that second, the two simply bounce apart. Every player's starting team and every team change are recorded, for the ending and a later finale.
+
+**If you step in from backstage:** phones simply follow. A pair you merge or a battle you start moves straight to its intro screen. If you end a round, a finding round counts as found, and a battle ends with the current standings: "Red wins." / "Blue wins." for whichever team has more players right now, or "Neither team wins." if it's even. Someone you remove whose phone reconnects sees "Your group carried on without you." After a Reset, every phone goes back to "Waiting for the game to begin." with its name kept.
+
+All wording lives in `src/screens/` and `src/main.js` and can be changed freely. Every tunable number is in `src/config.js`:
+- `mazeSizes`, `maxGroup`, `mergeWaitSeconds`: maze sizes, group size, waiting time
+- `ballSize`, `speed`: ball size and top speed (in maze cells)
+- `accelSeconds` (1.0): how long holding a direction takes to reach top speed in the battle
+- `accelerateAllRounds` (false): set to true to make Rounds 1–3 speed up gradually too
+- `allyRadius` (3), `tieMargin` (0.5), `bounceCells` (1.5), `conversionImmunitySeconds` (1.0): the battle rules above
+- `conversionNoticeSeconds` (3): how long "You're on Blue now." stays above the pad
+- `red`, `blue`: team colours
 
 ---
 
@@ -77,7 +91,7 @@ Open `backstage.html` on a second laptop. Rounds still run by themselves inside 
 
 **What you can see:**
 - **Lobby**: Holding, the person waiting for a partner, people left *alone* when their partner left, pairs waiting to merge and teams waiting for a battle (each with its 60-second countdown).
-- **Rooms**: one row per group: names (● connected, ○ dropped out; battle dots in team colours, knocked-out names crossed out), the round, what they're doing (getting ready 2/4, playing, found, waiting), and how long they've been in this round.
+- **Rooms**: one row per group: names (● connected, ○ dropped out; battle dots in each player's current team colour, with "(was Red)" after anyone who changed team), the round, what they're doing (getting ready 2/4, playing, found, waiting), and how long they've been in this round.
 
 **Fixing things** (tick the boxes, then press a button at the top):
 
@@ -90,7 +104,7 @@ Open `backstage.html` on a second laptop. Rounds still run by themselves inside 
 
 Buttons on each row:
 - **Send on now** (lobby): a pair waiting to merge carries on to Round 3, or a team waiting for a battle gets the peaceful ending, without waiting out the 60 seconds.
-- **End round** (room): a finding round counts as found; a battle ends as it stands (more players left wins; equal is a draw).
+- **End round** (room): a finding round counts as found; a battle ends as it stands (the team with more players right now wins; equal is a draw).
 - **Remove** (next to a ○): takes someone who dropped out out of their room for good.
 
 **Firebase rules:** nothing to paste. Everything new lives under `/lobby`, which the existing rules already allow.
@@ -168,10 +182,12 @@ To watch a session live, open the Firebase console → **Realtime Database → D
   mode                      "battle" in the Round 4 room
   next                      set when this group has moved into a new room
   ended                     "peace" if no other team arrived
-  players/{uid}             name, slot, x, y, vx, vy, stage, ready (+ team in the battle)
+  players/{uid}             name, slot, x, y, vx, vy, stage, ready
+                            battle also: team (current), startTeam, teamSize, convertedAt
   links/{stage}/{a__b}      true once those two balls have touched (finding rounds)
   found/{stage}             true once everyone is linked into one group
-  out/{uid}                 true once knocked out (battle)
+  changes/{id}              battle: every team change: uid, from, to, by (the winner), at
+  bounces/{uid}             battle: where that player lands after a head-on tie: x, y, id
   winner                    "red", "blue" or "tie" if backstage ended the battle
   removed/{uid}             true if backstage removed that player
 ```
@@ -220,7 +236,11 @@ src/
 **Built and checked**
 - Laptop QR page, phone game and solo demo, all running with no build step
 - Rounds 1–3 with pairs merging into groups of 4, mazes growing 12 → 15
-- Round 4 battle, 4 vs 4 on an 18×18 maze: tested end to end with 8 simulated phones against the real Firebase. A charging Red knocked out a still Blue; equal hits knocked out both; "Red wins." appeared on every phone.
+- Round 4 battle (team changes, no knockouts), 4 vs 4 on an 18×18 maze: tested end to end with 8 simulated phones against the real Firebase.
+  - A lone Red charging at 6.3 cells/s into a still Blue with 2 Blues nearby joined Blue (numbers beat speed), saw "You're on Blue now." and kept playing in blue on every phone.
+  - With equal numbers, a moving Red hitting a still Blue brought them onto Red.
+  - An even head-on hit at top speed bounced both 3 cells apart with no change.
+  - Bringing everyone onto one team showed "Everyone is Blue." on all 8 phones, each with the right "You started on …".
 - A player leaving mid-round (the rest carry on), and the 60-second carry-on when no group arrives
 - Backstage dashboard: tested with 8 simulated phones against the real Firebase. The gate held everyone until Start, Start paired them (odd one out waited), late arrivals sat in Holding until let in, and Let everyone in, Pair now, End round (finding and battle), Merge now, Remove, Move here, Send on now, Battle now and Reset all worked. Begin again leads to Holding, and the laptop's live line counted correctly. A separate run without the dashboard (two pairs merging by themselves, then the peaceful ending) still worked as before.
 
@@ -228,7 +248,8 @@ src/
 
 1. **Play it with real phones:** 2, then 4, then 8 for a battle.
 2. **Artistic decisions:**
-   - Wording of every screen, especially the battle and its ending.
+   - Wording of every screen, especially the battle rules and its ending.
+   - Battle feel: `accelSeconds`, `allyRadius`, `tieMargin`, `bounceCells`.
    - Maze sizes (`mazeSizes` in `src/config.js`).
    - Is 60 seconds the right wait for another group or team (`mergeWaitSeconds`)?
    - Team colours (`red`, `blue` in `src/config.js`).
@@ -240,4 +261,5 @@ src/
 - With an odd number of players, one person waits until someone new scans.
 - Many groups can play at once, each in its own private maze. Firebase's free plan allows 100 phones connected at once.
 - A battle needs two groups to finish Round 3 within about a minute of each other. Starting people in waves of about 8 helps.
+- Firebase limits how many new anonymous sign-ins can come from one internet address in a short time. A class is nowhere near it, but heavy automated testing can hit it (phones then show "Could not connect."); it clears on its own.
 - After publishing an update, wait about 10 minutes (or refresh each phone) before playing. Phones can hold on to old files for a few minutes.
