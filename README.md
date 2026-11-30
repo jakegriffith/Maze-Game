@@ -17,7 +17,7 @@ The maze grows as more people share it: 12×12 for 2, 15×15 for 4, 18×18 for t
 
 | File | Address | Who sees it |
 |---|---|---|
-| `index.html` | `jakegriffith.github.io/Maze-Game/` | The laptop or projector: "Find someone.", a line that changes every 20 seconds, and a QR code drawn as a maze. Leave it up all session. At the end, **Show finale** on the dashboard switches it to the finale (see below). |
+| `index.html` | `jakegriffith.github.io/Maze-Game/` | The laptop or projector: "You are stuck in a maze, and you need to find others to make your way out.", a line that changes every 20 seconds, and a QR code drawn as a maze, all over a full-screen maze with a few black balls rolling through it. Leave it up all session. At the end, **Show finale** on the dashboard switches it to the finale (see below). |
 | `phone.html` | `jakegriffith.github.io/Maze-Game/phone.html` | Players' phones. The QR code sends people here. |
 | `backstage.html` | `jakegriffith.github.io/Maze-Game/backstage.html` | You, on a second laptop: the control dashboard for running a live session (see **Running a Session**). Nothing links to it. |
 | `phone.html?solo` | `jakegriffith.github.io/Maze-Game/phone.html?solo` | You, while tuning: one player alone with a goal and a hidden tuning panel (press `T` or tap the top-right corner). |
@@ -25,10 +25,11 @@ The maze grows as more people share it: 12×12 for 2, 15×15 for 4, 18×18 for t
 The QR code always points at `phone.html` on whatever site the laptop page is open on, so it never needs updating.
 
 **Editing the laptop page** (all at the top of `src/screens/display.js`):
-- `TITLE`: the big heading.
+- `TITLE`: the big heading ("You are stuck in a maze, and you need to find others to make your way out.").
 - `LINES`: the sentences that take turns under it, in order. Add, remove or reword them freely.
 - `ROTATE_SECONDS`: how long each line stays up. It changes instantly, with no fade.
 - `LIVE_NONE`, `LIVE_ONE`, `LIVE_MANY`: the small live line under the rotating one, showing how many people are waiting to play ("Someone is waiting for a partner." / "3 people are waiting."). Empty when nobody is waiting.
+- The background maze and its rolling balls: `displayBalls` (6), `displayBallSpeed` (2 cells a second) and `displayCellPx` (56, the size of a maze cell on screen) in `src/config.js`. A new maze is drawn each time the page loads. The balls pass behind the words and the QR code, which sit on solid panels so the code always scans. This page is the one place where things move smoothly.
 - `CORRIDOR`: how thick the maze-QR walls are. Every width from 0.38 to 0.72 was tested to scan at laptop, projector and "back of the room" sizes; 0.45 looks most like a maze. Thinner than 0.38 is untested, so check it with a phone first.
 
 The maze QR keeps the three big corner squares and the small alignment square solid (scanners lock onto those) and uses the strongest error correction, so the stylised walls still scan.
@@ -37,7 +38,7 @@ The maze QR keeps the three big corner squares and the small alignment square so
 
 ## The Experience, Start to Finish
 
-1. **The laptop shows "Find someone."** next to a QR code.
+1. **The laptop shows "You are stuck in a maze, and you need to find others to make your way out."** next to a QR code, over a maze with balls rolling through it.
 2. **"What should we call you?"**, with a smaller line under it: *"Someone will call out for you by this name."* The player types a name. From this first tap on, the phone's screen stays on (see **Screen stays on** below).
 3. **"Waiting for the game to begin."** Every waiting screen also says, in small type, *"Keep this screen open."* Nobody is paired until you press **Start** backstage. Anyone who arrives after Start sees **"Waiting to be let in."** until you let them in.
 4. **"Waiting for someone."** They're paired with the next person let in (with an odd number, one person waits here).
@@ -139,7 +140,7 @@ If more games finish while it's showing, their tiles appear straight away. Nothi
 
 ## Visual Language
 
-Like a Kindle: black on off-white (`#f5f0e8`), Georgia serif only, thin lines, large type, lots of whitespace. No color (except the Red and Blue team colours in the battle), gradients, shadows or animation. Changes happen instantly, like an e-ink refresh. Designed for a phone in portrait first.
+Like a Kindle: black on off-white (`#f5f0e8`), Georgia serif only, thin lines, large type, lots of whitespace. No color (except the Red and Blue team colours in the battle), gradients, shadows or animation (except the balls rolling through the laptop page's background maze). Changes happen instantly, like an e-ink refresh. Designed for a phone in portrait first.
 
 ---
 

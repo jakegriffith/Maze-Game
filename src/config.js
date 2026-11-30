@@ -20,6 +20,12 @@ export const config = {
   trailLagSeconds: 1.5,    // the trail's newest point is where they were this long ago
   trailLengthSeconds: 2.5, // …and it reaches back this much further
 
+  // Laptop page background: a maze with balls rolling through it
+  // (the one place things move smoothly — user-requested)
+  displayBalls: 6,         // how many balls
+  displayBallSpeed: 2,     // cells per second
+  displayCellPx: 56,       // rough size of a maze cell on screen, in pixels
+
   // Finale (laptop page, shown from backstage): one tile per recorded game
   showPeacefulInFinale: true,  // include groups that ended peacefully (drawn in black)
 

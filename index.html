@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Find someone.</title>
+  <title>You are stuck in a maze.</title>
   <!-- Laptop / projector screen. Shows a QR code that sends phones to phone.html -->
   <script type="importmap">
     {
@@ -27,6 +27,18 @@
       color: #111;
     }
 
+    /* Background maze with rolling balls (drawn in display.js) */
+    #maze-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      display: block;
+    }
+    #display, #finale {
+      position: relative;
+      z-index: 1;
+    }
+
     #display {
       width: 100%;
       height: 100%;
@@ -46,9 +58,11 @@
       flex-direction: column;
       gap: 4vh;
       max-width: 40vw;
+      background: #f5f0e8;    /* solid, so the balls pass behind the words */
+      padding: 3vh 2.5vw;
     }
     .display-title {
-      font-size: clamp(2.5rem, 6vw, 6rem);
+      font-size: clamp(1.8rem, 3.6vw, 3.6rem);
       line-height: 1.1;
       letter-spacing: 0.01em;
     }
@@ -74,6 +88,7 @@
     }
     .display-qr {
       flex-shrink: 0;
+      background: #f5f0e8;    /* solid quiet zone, so the code always scans */
       width: min(70vh, 42vw);
       padding: 2vw;
       border: 1px solid #111;
@@ -109,6 +124,7 @@
   </style>
 </head>
 <body>
+  <canvas id="maze-bg"></canvas>
   <div id="display"></div>
   <div id="finale" style="display:none"></div>
   <script type="module" src="src/screens/display.js"></script>

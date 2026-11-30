@@ -12,7 +12,7 @@ import { generateMaze } from '../maze.js'
 
 // ── Words ─────────────────────────────────────────────────────────────
 
-const TITLE = 'Find someone.'
+const TITLE = 'You are stuck in a maze, and you need to find others to make your way out.'
 
 // Shown one at a time under the title, in order, looping
 const LINES = [
@@ -173,6 +173,8 @@ const display = document.getElementById('display')
 const finaleEl = document.getElementById('finale')
 
 function drawFinale() {
+  bg.paused = finale.show
+  if (bgCanvas) bgCanvas.style.display = finale.show ? 'none' : ''
   try { drawFinaleTiles() } catch (err) {
     console.error(err)              // never leave the projector blank
     display.style.display = ''
@@ -285,6 +287,105 @@ function gameSvg(g, size) {
 }
 
 window.addEventListener('resize', drawFinale)
+
+// ── Background maze ───────────────────────────────────────────────────
+//
+// A maze filling the screen behind the words and QR code, in thin light
+// lines, with a few black balls rolling smoothly through its corridors.
+// Balls only ever move from a cell's centre to a neighbour's centre through
+// an open wall, so they never cross a wall.
+
+const bg = { paused: false }
+const bgCanvas = document.getElementById('maze-bg')
+
+function startBackgroundMaze() {
+  if (!bgCanvas) return
+  const ctx = bgCanvas.getContext('2d')
+  const walls = document.createElement('canvas')
+  let cols, rows, cell, maze, balls
+
+  function build() {
+    const W = window.innerWidth
+    const H = window.innerHeight
+    const dpr = window.devicePixelRatio || 1
+    cols = Math.max(4, Math.round(W / config.displayCellPx))
+    cell = W / cols
+    rows = Math.max(4, Math.ceil(H / cell))
+    maze = generateMaze(String(Math.random()), cols, rows)
+    for (const c of [bgCanvas, walls]) { c.width = W * dpr; c.height = H * dpr }
+    bgCanvas.style.width = W + 'px'
+    bgCanvas.style.height = H + 'px'
+
+    // Walls, drawn once
+    const w = walls.getContext('2d')
+    w.setTransform(dpr, 0, 0, dpr, 0, 0)
+    w.fillStyle = config.bg
+    w.fillRect(0, 0, W, H)
+    w.strokeStyle = '#c8c1b5'
+    w.lineWidth = 1
+    w.lineCap = 'square'
+    w.beginPath()
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const [top, , , left] = maze[r][c].walls
+        const x = Math.round(c * cell) + 0.5
+        const y = Math.round(r * cell) + 0.5
+        if (top)  { w.moveTo(x, y); w.lineTo(Math.round((c + 1) * cell) + 0.5, y) }
+        if (left) { w.moveTo(x, y); w.lineTo(x, Math.round((r + 1) * cell) + 0.5) }
+      }
+    }
+    w.stroke()
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+
+    balls = Array.from({ length: config.displayBalls }, () => {
+      const r = Math.floor(Math.random() * rows)
+      const c = Math.floor(Math.random() * cols)
+      return { from: [r, c], to: nextCell([r, c], null), t: Math.random() }
+    })
+  }
+
+  // A random open neighbour, not going back unless it's a dead end
+  const STEPS = [[-1, 0, 0], [0, 1, 1], [1, 0, 2], [0, -1, 3]]
+  function nextCell([r, c], back) {
+    const open = STEPS
+      .filter(([dr, dc, w]) => !maze[r][c].walls[w] && r + dr >= 0 && c + dc >= 0 && r + dr < rows && c + dc < cols)
+      .map(([dr, dc]) => [r + dr, c + dc])
+    const forward = open.filter(([nr, nc]) => !back || nr !== back[0] || nc !== back[1])
+    const pick = forward.length ? forward : open
+    return pick[Math.floor(Math.random() * pick.length)]
+  }
+
+  let last = null
+  function frame(ts) {
+    requestAnimationFrame(frame)
+    const dt = last === null ? 0 : Math.min(0.1, (ts - last) / 1000)
+    last = ts
+    if (bg.paused) return
+    ctx.drawImage(walls, 0, 0, walls.width, walls.height, 0, 0, walls.width / (window.devicePixelRatio || 1), walls.height / (window.devicePixelRatio || 1))
+    ctx.fillStyle = config.ink
+    for (const b of balls) {
+      b.t += dt * config.displayBallSpeed
+      while (b.t >= 1) {
+        b.t -= 1
+        const back = b.from
+        b.from = b.to
+        b.to = nextCell(b.from, back)
+      }
+      const x = (b.from[1] + (b.to[1] - b.from[1]) * b.t + 0.5) * cell
+      const y = (b.from[0] + (b.to[0] - b.from[0]) * b.t + 0.5) * cell
+      ctx.beginPath()
+      ctx.arc(x, y, cell * 0.3, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+
+  build()
+  window.addEventListener('resize', build)
+  requestAnimationFrame(frame)
+  if (new URLSearchParams(location.search).has('debug')) window.__bg = () => ({ cols, rows, cell, maze, balls })
+}
+
+try { startBackgroundMaze() } catch (err) { console.error(err) }   // never stop the QR screen
 
 mountDisplay(display)
 watchLive(document.querySelector('.display-live'))
