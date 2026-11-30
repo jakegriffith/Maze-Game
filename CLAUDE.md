@@ -30,12 +30,13 @@ Many groups play at once on a rolling basis. Entry is through a QR code on a sep
 
 ## Current State
 
-Rounds 1–3 (pairs → groups of 4) + Round 4 Red vs Blue battle (4 vs 4) are built. Verified end to end with 8 headless-Chrome "phones" against real Firebase: groups 2→4, grids 12→15→18, battle formation, a charge KO, both-out ties, and "Red wins." Not yet played on real phones. `phone.html?debug` exposes `window.__maze` (game: `teleport`, `grid`) and `window.__room()` ({id, uid, room}) for automated tests.
+Rounds 1–3 (pairs → groups of 4) + Round 4 Red vs Blue battle (4 vs 4) are built, plus the backstage dashboard (start gate, Holding, live view, overrides, Reset), tested with 8 headless phones + backstage page against real Firebase (rig was puppeteer in the scratchpad; not in repo). Verified end to end with 8 headless-Chrome "phones" against real Firebase: groups 2→4, grids 12→15→18, battle formation, a charge KO, both-out ties, and "Red wins." Not yet played on real phones. `phone.html?debug` exposes `window.__maze` (game: `teleport`, `grid`, set when a round starts) and `window.__room()` ({id, uid, room, phase}, from page load) for automated tests.
 
 ## Pages (local: `python3 -m http.server 8000`)
 
 - `index.html` — laptop/projector screen with QR code → `phone.html` on same origin (`?url=...` overrides)
 - `phone.html` — multiplayer phone flow
+- `backstage.html` — control dashboard on a second laptop (unlinked, no password)
 - `phone.html?solo` — solo tuning demo (full tuning panel, no Firebase)
 
 ## File Structure
@@ -57,9 +58,13 @@ src/
   router.js           — showScreen(name) / hideAllScreens() — toggles fixed overlay divs
   firebase.js         — Firebase init, exports db, auth, signIn()
   firebase-config.js  — Firebase web config (public by design; rules protect data)
+  backstage.js        — dashboard page: listens to /lobby + each indexed room, redraws every backstageRefreshSeconds
+  admin.js            — dashboard operations: startSession, sweepGate, letIn, pairNow, moveInto, mergeNow,
+                        battleNow, sendOn, endRound, removePlayer, resetSession
   multiplayer.js      — joinLobby(), joinQueue/leaveQueue ('groups' | 'battles'), createMergedRoom,
                         createBattleRoom, advanceStage (room transaction, sets grid), endPeacefully, writeOut,
-                        presence (player-level onDisconnect), writePosition/Ready/Link/Found, leaveRoom
+                        presence (onDisconnect marks player `gone`), writePosition/Ready/Link/Found, leaveRoom,
+                        createRoom (also writes the /lobby/rooms index), watchSession/joinPeople/watchPerson
   main.js             — phone.html entry: ?solo → runSolo(), else → runMultiplayer()
                         runMultiplayer is a phase state machine (S.phase)
   screens/
@@ -80,8 +85,13 @@ database.rules.json   — Firebase rules to paste into the console
 /lobby/waiting            ← Round 1 slot; A writes {uid, name, roomId}, B claims it
 /lobby/groups/{roomId}    ← growth queue: {size, stage, since}
 /lobby/battles/{roomId}   ← battle queue: {size, stage, since}
+/lobby/session            ← {open, startedAt, epoch}; missing = closed; epoch change = Reset
+/lobby/people/{uid}       ← gate/holding/alone: {name, since, alone?, let?, room?}
+/lobby/rooms/{roomId}     ← room index (rules can't list /rooms), written by createRoom
 /rooms/{roomId}
-  stage, grid             ← current round + maze size (advanceStage sets both)
+  stage, grid, stageAt    ← current round + maze size + start time (advanceStage sets all)
+  winner                  ← backstage ended battle: red | blue | tie
+  removed/{uid}           ← backstage removed player (blocks rejoin)
   mode                    ← 'battle' for the R4 room
   next                    ← merged-into roomId; phones follow it
   ended                   ← 'peace' when no opponent came
@@ -91,9 +101,13 @@ database.rules.json   — Firebase rules to paste into the console
   out/{uid}               ← battle: knocked out
 ```
 
-Maze seed = `${roomId}-${stage}`. Positions and velocities are in cells, tagged with stage. Present players = nodes with a `name`.
+Maze seed = `${roomId}-${stage}`. Positions and velocities are in cells, tagged with stage. Present players = nodes with a `name` and no `gone`.
+
+All backstage data lives under /lobby so the existing rules (lobby + rooms/$roomId) cover it — user chose "no console step"; rules file unchanged.
 
 ## Matchmaking Design
+
+Start gate: after the name, phones write /lobby/people and wait. Start → backstage lets in (`let`) everyone with since ≤ startedAt; later arrivals sit in Holding. `let` → joinLobby as before; `room` → enterRoom directly. Begin again → name → Holding. Left alone → listed with `alone` so backstage can Move them.
 
 Round 1: Player B always creates the room (no double-creation race).
 
@@ -111,6 +125,6 @@ Battle collisions: the lower uid of a touching red/blue pair judges using its ow
 - Ball must never tunnel through walls at any frame rate (sub-step physics)
 - Visible radius slider = fog-of-war, default unlimited
 - Firebase is lazily imported so the solo path never loads it
-- `onDisconnect` removes only that player's node; group continues. Last one out deletes the room. Alone → "…left."
+- `onDisconnect` marks only that player `gone`; group continues. Last one out deletes the room. Alone → "…left."
 - A phone whose node vanished (connection blip) re-adds itself via `rejoin()`
 - Testing two players on one machine needs a normal + private window (same-browser tabs share an anonymous uid)

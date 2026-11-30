@@ -19,6 +19,7 @@ The maze grows as more people share it: 12×12 for 2, 15×15 for 4, 18×18 for t
 |---|---|---|
 | `index.html` | `jakegriffith.github.io/Maze-Game/` | The laptop or projector: "Find someone.", a line that changes every 20 seconds, and a QR code drawn as a maze. Leave it up all session. |
 | `phone.html` | `jakegriffith.github.io/Maze-Game/phone.html` | Players' phones. The QR code sends people here. |
+| `backstage.html` | `jakegriffith.github.io/Maze-Game/backstage.html` | You, on a second laptop: the control dashboard for running a live session (see **Running a Session**). Nothing links to it. |
 | `phone.html?solo` | `jakegriffith.github.io/Maze-Game/phone.html?solo` | You, while tuning: one player alone with a goal and a hidden tuning panel (press `T` or tap the top-right corner). |
 
 The QR code always points at `phone.html` on whatever site the laptop page is open on, so it never needs updating.
@@ -27,6 +28,7 @@ The QR code always points at `phone.html` on whatever site the laptop page is op
 - `TITLE`: the big heading.
 - `LINES`: the sentences that take turns under it, in order. Add, remove or reword them freely.
 - `ROTATE_SECONDS`: how long each line stays up. It changes instantly, with no fade.
+- `LIVE_NONE`, `LIVE_ONE`, `LIVE_MANY`: the small live line under the rotating one, showing how many people are waiting to play ("Someone is waiting for a partner." / "3 people are waiting."). Empty when nobody is waiting.
 - `CORRIDOR`: how thick the maze-QR walls are. Every width from 0.38 to 0.72 was tested to scan at laptop, projector and "back of the room" sizes; 0.45 looks most like a maze. Thinner than 0.38 is untested, so check it with a phone first.
 
 The maze QR keeps the three big corner squares and the small alignment square solid (scanners lock onto those) and uses the strongest error correction, so the stylised walls still scan.
@@ -37,19 +39,20 @@ The maze QR keeps the three big corner squares and the small alignment square so
 
 1. **The laptop shows "Find someone."** next to a QR code.
 2. **"What should we call you?"** The player types a name.
-3. **"Waiting for someone."** They're paired with the next person who arrives.
-4. **"Round 1."** Someone else is in this maze, starting from the far corner. You won't be able to see them, so try to find them anyway: you'll know when you bump into each other. Both tap Begin.
-5. **The maze.** A cross-shaped direction pad sits underneath. Hold a direction to roll; let go to coast to a stop. Pressing between two arms moves diagonally.
-6. **"You found someone."** Continue.
-7. **"Their name is Sam."** Round 2 instructions: you may call out to each other, but don't look at each other's screens. Ready → **"Waiting for Sam."**
-8. **Round 2**, then **"You found Sam."** Continue.
-9. **"Waiting for others to join you."** The pair waits for another pair.
-10. **"Round 3. Your group: Sam, Ana, Ben and you."** Everyone starts apart in a new, bigger maze. You can only see someone once you've bumped into them. Call out. Ready → **"Waiting for everyone."**
-11. **The maze.** Your ball is solid. People you've linked with appear as thin hollow rings, joined by thin lines. The round ends when everyone is linked: **"You found each other."**
-12. **"Waiting for another team."** Your 4 wait for another group that has finished Round 3.
-13. **"Round 4. The battle. You are on Red."** It lists your team and how many are on the other side, plus the rules. Ready.
-14. **The battle.** Red starts down the left edge, Blue down the right. Everyone is visible in their team colour, and your own ball has a thin black ring so you can find it. Hit someone from the other team while moving faster into them than they're moving into you, and they're out. If it's close to even, you're both out. If you're out, the pad becomes **"You're out. Watch your team."**
-15. **"Red wins."** / **"Blue wins."** (or **"No one is left."**), with "You were on Red." Begin again returns to the start.
+3. **"Waiting for the game to begin."** Nobody is paired until you press **Start** backstage. Anyone who arrives after Start sees **"Waiting to be let in."** until you let them in.
+4. **"Waiting for someone."** They're paired with the next person let in (with an odd number, one person waits here).
+5. **"Round 1."** Someone else is in this maze, starting from the far corner. You won't be able to see them, so try to find them anyway: you'll know when you bump into each other. Both tap Begin.
+6. **The maze.** A cross-shaped direction pad sits underneath. Hold a direction to roll; let go to coast to a stop. Pressing between two arms moves diagonally.
+7. **"You found someone."** Continue.
+8. **"Their name is Sam."** Round 2 instructions: you may call out to each other, but don't look at each other's screens. Ready → **"Waiting for Sam."**
+9. **Round 2**, then **"You found Sam."** Continue.
+10. **"Waiting for others to join you."** The pair waits for another pair.
+11. **"Round 3. Your group: Sam, Ana, Ben and you."** Everyone starts apart in a new, bigger maze. You can only see someone once you've bumped into them. Call out. Ready → **"Waiting for everyone."**
+12. **The maze.** Your ball is solid. People you've linked with appear as thin hollow rings, joined by thin lines. The round ends when everyone is linked: **"You found each other."**
+13. **"Waiting for another team."** Your 4 wait for another group that has finished Round 3.
+14. **"Round 4. The battle. You are on Red."** It lists your team and how many are on the other side, plus the rules. Ready.
+15. **The battle.** Red starts down the left edge, Blue down the right. Everyone is visible in their team colour, and your own ball has a thin black ring so you can find it. Hit someone from the other team while moving faster into them than they're moving into you, and they're out. If it's close to even, you're both out. If you're out, the pad becomes **"You're out. Watch your team."**
+16. **"Red wins."** / **"Blue wins."** (or **"No one is left."**), with "You were on Red." Begin again returns to the name screen, and from there to Holding.
 
 **How groups grow:** after Round 2, a pair joins the longest-waiting other pair to make a group of 4. If nobody is ready within **60 seconds**, the pair carries on to Round 3 as a pair.
 
@@ -57,7 +60,40 @@ The maze QR keeps the three big corner squares and the small alignment square so
 
 **If someone leaves:** the rest of the group keeps playing, and the round ends when everyone still there is linked. If you're the last one left, you see **"The other person left."**, **"Sam left."** or **"Everyone else left."** and a button to find someone new. Every waiting screen also has a small **Leave** link.
 
+**If you step in from backstage:** phones simply follow. A pair you merge or a battle you start moves straight to its intro screen. If you end a round, a finding round counts as found, and a battle ends with the current standings ("Neither team wins." on a draw). Someone you remove whose phone reconnects sees "Your group carried on without you." After a Reset, every phone goes back to "Waiting for the game to begin." with its name kept.
+
 All wording lives in `src/screens/` and `src/main.js` and can be changed freely. Maze sizes, group size, waiting time, ball size, speed and team colours are all in `src/config.js` (`mazeSizes`, `maxGroup`, `mergeWaitSeconds`, `ballSize`, `speed`, `red`, `blue`).
+
+---
+
+## Running a Session (backstage.html)
+
+Open `backstage.html` on a second laptop. Rounds still run by themselves inside each group; the dashboard is for starting, watching and fixing. It redraws once a second. There's no password, so just don't share the address.
+
+1. **Before the class:** press **Reset session** (it asks you to click **Confirm reset**). This clears every room and puts the gate back up.
+2. **People scan in** and wait at the gate. They're listed under *At the gate*.
+3. **Press Start.** Everyone at the gate is paired.
+4. **Late arrivals** appear under *Holding*. Press **Let in** next to a name, or **Let everyone in**.
+
+**What you can see:**
+- **Lobby**: Holding, the person waiting for a partner, people left *alone* when their partner left, pairs waiting to merge and teams waiting for a battle (each with its 60-second countdown).
+- **Rooms**: one row per group: names (● connected, ○ dropped out; battle dots in team colours, knocked-out names crossed out), the round, what they're doing (getting ready 2/4, playing, found, waiting), and how long they've been in this round.
+
+**Fixing things** (tick the boxes, then press a button at the top):
+
+| Button | Tick | What happens |
+|---|---|---|
+| **Pair now** | two people (gate, Holding, alone, or waiting for a partner) | They start Round 1 together. |
+| **Merge now** | two pairs in Round 2 or 3 | They become a group of 4 in Round 3. |
+| **Battle now** | two groups (or pairs) in Round 2 or 3 | Red vs Blue. The first one you ticked is Red. |
+| **Move here** | someone alone + a pair or group | They join it. If the group is waiting between rounds, they wait with them. |
+
+Buttons on each row:
+- **Send on now** (lobby): a pair waiting to merge carries on to Round 3, or a team waiting for a battle gets the peaceful ending, without waiting out the 60 seconds.
+- **End round** (room): a finding round counts as found; a battle ends as it stands (more players left wins; equal is a draw).
+- **Remove** (next to a ○): takes someone who dropped out out of their room for good.
+
+**Firebase rules:** nothing to paste. Everything new lives under `/lobby`, which the existing rules already allow.
 
 ---
 
@@ -121,9 +157,13 @@ To watch a session live, open the Firebase console → **Realtime Database → D
 /lobby/waiting              one slot: the person waiting for a Round 1 partner
 /lobby/groups/{roomId}      pairs waiting to merge after Round 2: size, stage, since
 /lobby/battles/{roomId}     teams waiting for an opponent after Round 3: size, stage, since
+/lobby/session              open, startedAt, epoch (set by backstage; missing = not started)
+/lobby/people/{uid}         people not in a room: name, since (+ alone, or let / room from backstage)
+/lobby/rooms/{roomId}       list of rooms, so backstage can find them
 
 /rooms/{roomId}             one room per group or battle (a fresh id every merge)
   stage                     current round, 1–4
+  stageAt                   when this round began
   grid                      maze size for this round
   mode                      "battle" in the Round 4 room
   next                      set when this group has moved into a new room
@@ -132,17 +172,22 @@ To watch a session live, open the Firebase console → **Realtime Database → D
   links/{stage}/{a__b}      true once those two balls have touched (finding rounds)
   found/{stage}             true once everyone is linked into one group
   out/{uid}                 true once knocked out (battle)
+  winner                    "red", "blue" or "tie" if backstage ended the battle
+  removed/{uid}             true if backstage removed that player
 ```
 
-Each round's maze is built from `{roomId}-{stage}` at the room's `grid` size, so every phone in a group gets the same maze. Positions and speeds are stored in maze cells, not pixels, so phones with different screen sizes agree. When a phone disconnects, only that player is removed from the room. The last one out deletes the room.
+Each round's maze is built from `{roomId}-{stage}` at the room's `grid` size, so every phone in a group gets the same maze. Positions and speeds are stored in maze cells, not pixels, so phones with different screen sizes agree. When a phone disconnects, its player is marked `gone` (shown as ○ backstage) and the rest of the group carries on without them. If it reconnects in time, it picks up where it was. The last one to leave deletes the room.
+
+A Reset clears every room on the list. Rooms from before the dashboard existed aren't on the list; they're harmless, and you can delete them by hand in the Firebase console if you like.
 
 ---
 
 ## How the Code Is Organised
 
 ```
-index.html              Laptop / projector page (QR code)
+index.html              Laptop / projector page (QR code + live waiting line)
 phone.html              Phone page (all game screens + styles)
+backstage.html          Control dashboard (styles)
 database.rules.json     Firebase security rules (copy into the console)
 src/
   main.js               Phone: decides solo vs multiplayer, runs the whole Round 1–4 journey incl. the battle
@@ -154,7 +199,9 @@ src/
   router.js             Shows one screen at a time
   firebase.js           Connects to Firebase
   firebase-config.js    Firebase keys
-  multiplayer.js        Pairs players, merges groups, shares positions, records links
+  multiplayer.js        Pairs players, merges groups, shares positions, records links, start gate
+  backstage.js          The dashboard: draws the lobby and rooms, handles the buttons
+  admin.js              What the dashboard's buttons do to the database
   screens/
     display.js          Laptop QR screen
     entry.js            "What should we call you?"
@@ -175,6 +222,7 @@ src/
 - Rounds 1–3 with pairs merging into groups of 4, mazes growing 12 → 15
 - Round 4 battle, 4 vs 4 on an 18×18 maze: tested end to end with 8 simulated phones against the real Firebase. A charging Red knocked out a still Blue; equal hits knocked out both; "Red wins." appeared on every phone.
 - A player leaving mid-round (the rest carry on), and the 60-second carry-on when no group arrives
+- Backstage dashboard: tested with 8 simulated phones against the real Firebase. The gate held everyone until Start, Start paired them (odd one out waited), late arrivals sat in Holding until let in, and Let everyone in, Pair now, End round (finding and battle), Merge now, Remove, Move here, Send on now, Battle now and Reset all worked. Begin again leads to Holding, and the laptop's live line counted correctly. A separate run without the dashboard (two pairs merging by themselves, then the peaceful ending) still worked as before.
 
 ### What's Left
 
@@ -184,9 +232,10 @@ src/
    - Maze sizes (`mazeSizes` in `src/config.js`).
    - Is 60 seconds the right wait for another group or team (`mergeWaitSeconds`)?
    - Team colours (`red`, `blue` in `src/config.js`).
-3. **Optional:** a live line on the laptop screen, such as "Someone is waiting." or how many groups are playing.
+3. **Try the dashboard once with real phones** before the class, including Reset.
 
 ### Things to Know on the Day
+- Press **Reset session** backstage before people arrive, then **Start** when you're ready.
 - If a phone locks or switches apps mid-game, its connection may drop. The group carries on without them, and the phone rejoins if it reconnects in time. Ask players to keep the game open.
 - With an odd number of players, one person waits until someone new scans.
 - Many groups can play at once, each in its own private maze. Firebase's free plan allows 100 phones connected at once.

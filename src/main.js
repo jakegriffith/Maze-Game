@@ -81,6 +81,11 @@ function runSolo() {
 // Round 4: two teams share one maze; everyone is visible. When Red and
 // Blue touch, whoever was moving harder into the other knocks them out.
 // Last team with anyone left wins. The maze grows with the number of players.
+//
+// Backstage (backstage.html) runs the session: after entering a name you wait
+// at the gate ("Waiting for the game to begin.") until Start, or in Holding
+// ("Waiting to be let in.") if you arrive later. Backstage can also pair,
+// merge, start battles, end rounds, remove people and reset everything.
 
 async function runMultiplayer() {
   const { mountEntry }        = await import('./screens/entry.js')
@@ -144,6 +149,12 @@ async function runMultiplayer() {
     out: false,          // battle: I've been knocked out
     decided: new Set(),  // battle: collisions I've already judged
     battlePlayers: {},   // battle: latest player records
+    session: null,       // /lobby/session (backstage start gate)
+    unsubSession: null,
+    epoch: undefined,    // session epoch first seen; a change means Reset
+    gen: 0,              // bumps on every Reset
+    inPeople: false,     // listed in /lobby/people (gate, holding, alone)
+    unsubPerson: null,
   }
 
   const debug = new URLSearchParams(location.search).has('debug')
@@ -154,12 +165,14 @@ async function runMultiplayer() {
   let loopId = 0
   let posWriteTs = 0
   let wakeLock = null
+  if (debug) window.__room = () => ({ id: S.roomId, uid: S.uid, room: S.room, phase: S.phase })
 
   goToEntry()
 
   // ── Entry ──────────────────────────────────────────────────────────
 
   function goToEntry() {
+    dropPerson()
     leaveCurrentRoom()
     S.phase = 'entry'
     mountEntry(screen('entry'), onNameSubmit)
@@ -183,12 +196,89 @@ async function runMultiplayer() {
       })
       return
     }
-    findPartner()
+    if (!S.unsubSession) S.unsubSession = mp.watchSession(onSession)
+    enterGate()
+  }
+
+  // ── Start gate / holding (run from backstage) ──────────────────────
+
+  function onSession(session) {
+    S.session = session
+    const epoch = session?.epoch ?? null
+    if (S.epoch === undefined) S.epoch = epoch
+    else if (epoch !== S.epoch) { S.epoch = epoch; onReset(); return }
+    if (S.phase === 'gate') showGate()
+  }
+
+  // Backstage pressed Reset: drop everything, wait at the gate again
+  function onReset() {
+    S.gen++
+    if (['entry', 'signing-in'].includes(S.phase)) return
+    if (S.lobby) { const l = S.lobby; S.lobby = null; l.cancel().catch(console.error) }
+    if (input) input.setDisabled(null)
+    enterGate()
+  }
+
+  // Something vanished: was it a Reset? (Reads the session fresh.)
+  async function checkReset() {
+    const gen = S.gen
+    let session = null
+    try { session = await mp.readSession() } catch (err) { console.error(err) }
+    if (S.gen !== gen) return true
+    const epoch = session?.epoch ?? null
+    if (S.epoch !== undefined && epoch !== S.epoch) { S.epoch = epoch; onReset(); return true }
+    return false
+  }
+
+  function enterGate() {
+    leaveCurrentRoom()
+    S.phase = 'gate'
+    showGate()
+    joinPerson(false)
+  }
+
+  function showGate() {
+    const label = S.session?.open ? 'Waiting to be let in.' : 'Waiting for the game to begin.'
+    mountWaiting(screen('waiting'), label, goToEntry)
+    showScreen('waiting')
+  }
+
+  // List myself in /lobby/people so backstage can see me, and follow
+  // what backstage decides: let me in, or put me straight into a room.
+  async function joinPerson(alone) {
+    dropPerson()
+    S.inPeople = true
+    const gen = S.gen
+    try { await mp.joinPeople(S.uid, S.name, alone) } catch (err) { console.error(err) }
+    if (!S.inPeople || S.gen !== gen) return
+    S.unsubPerson = mp.watchPerson(S.uid, (p) => onPerson(p, alone))
+  }
+
+  async function onPerson(p, alone) {
+    if (!p) {
+      // Dropped off the list (connection blip or Reset): put myself back
+      if (await checkReset()) return
+      if (S.inPeople) mp.joinPeople(S.uid, S.name, alone).catch(console.error)
+      return
+    }
+    if (p.room) {
+      dropPerson()
+      enterRoom(p.room)
+    } else if (p.let && !alone) {
+      dropPerson()
+      findPartner()
+    }
+  }
+
+  function dropPerson() {
+    if (S.unsubPerson) { S.unsubPerson(); S.unsubPerson = null }
+    if (S.inPeople) { S.inPeople = false; mp.leavePeople(S.uid).catch(console.error) }
   }
 
   // ── Round 1 pairing ────────────────────────────────────────────────
 
   async function findPartner() {
+    dropPerson()
     leaveCurrentRoom()
     S.phase = 'lobby'
     const lobby = mp.joinLobby(S.uid, S.name)
@@ -252,12 +342,15 @@ async function runMultiplayer() {
   function onRoom(snap) {
     if (['finished', 'left', 'entry'].includes(S.phase)) return
     const room = snap.val()
-    if (!room) return everyoneLeft()
+    if (!room) return roomVanished()
     S.room = room
 
-    // This group has merged into a bigger one
+    // Backstage removed me from this room
+    if (room.removed?.[S.uid]) return everyoneLeft('Your group carried on without you.')
+
+    // This group has merged into a bigger one (or backstage moved it on)
     if (room.next) {
-      if (S.phase === 'merge-wait' || S.phase === 'joining') switchRoom(room.next)
+      if (['merge-wait', 'joining', 'playing', 'intro', 'ready-wait'].includes(S.phase)) switchRoom(room.next)
       return  // anyone still reading "You found…" follows when they tap Continue
     }
 
@@ -266,7 +359,7 @@ async function runMultiplayer() {
     // My record vanished (a brief connection drop) — put it back
     if (!players[S.uid]) {
       if (S.mySlot !== undefined) {
-        mp.rejoin(S.roomId, S.uid, { name: S.name, slot: S.mySlot }).catch(console.error)
+        mp.rejoin(S.roomId, S.uid, { name: S.name, slot: S.mySlot }, room.players?.[S.uid]).catch(console.error)
       }
       return
     }
@@ -276,7 +369,23 @@ async function runMultiplayer() {
     if (ids.length < 2) return everyoneLeft()
     S.otherNames = ids.filter(id => id !== S.uid).map(id => players[id].name)
 
-    if (S.phase === 'joining') return goIntro(room.stage)
+    // Backstage ended the battle with the current standings
+    if (room.winner && room.mode === 'battle') return battleOver(room.winner, players[S.uid].team)
+
+    if (S.phase === 'joining') {
+      // Moved into a group that has already finished this round: wait with them
+      if (room.found?.[room.stage]) {
+        S.stage = room.stage
+        S.phase = 'found'
+        return afterFound()
+      }
+      return goIntro(room.stage)
+    }
+
+    // Backstage ended the round before everyone tapped Ready
+    if ((S.phase === 'intro' || S.phase === 'ready-wait') && room.mode !== 'battle' && room.found?.[S.stage]) {
+      return onFound()
+    }
 
     if (S.phase === 'ready-wait') {
       const allReady = ids.every(id => players[id].ready === S.stage)
@@ -371,10 +480,7 @@ async function runMultiplayer() {
       : slotCell(me.slot, grid, grid)
     game = createGame(mazeCanvas, () => {}, start)
     game.start(mp.seedFor(S.roomId, S.stage), grid)
-    if (debug) {
-      window.__maze = game
-      window.__room = () => ({ id: S.roomId, uid: S.uid, room: S.room })
-    }
+    if (debug) window.__maze = game
 
     hideAllScreens()  // reveals the maze behind the overlays
     keepAwake()
@@ -581,7 +687,8 @@ async function runMultiplayer() {
     if (input) input.setDisabled(null)
     const cap = (t) => (t === 'red' ? 'Red' : 'Blue')
     showMessage({
-      label: winner ? `${cap(winner)} wins.` : 'No one is left.',
+      label: winner === 'tie' ? 'Neither team wins.' :
+             winner ? `${cap(winner)} wins.` : 'No one is left.',
       body: `You were on ${cap(myTeam)}.`,
       button: 'Begin again',
       onButton: goToEntry,
@@ -643,14 +750,23 @@ async function runMultiplayer() {
 
   // ── Everyone else dropped out ──────────────────────────────────────
 
-  function everyoneLeft() {
-    const label =
-      S.stage <= 1                                   ? 'The other person left.' :
-      S.stage === 2 && S.otherNames.length === 1     ? `${S.otherNames[0]} left.` :
-                                                       'Everyone else left.'
+  function everyoneLeft(why = null) {
+    const label = why ||
+      (S.stage <= 1                                   ? 'The other person left.' :
+       S.stage === 2 && S.otherNames.length === 1     ? `${S.otherNames[0]} left.` :
+                                                        'Everyone else left.')
     leaveCurrentRoom()
+    if (input) input.setDisabled(null)
     S.phase = 'left'
     showMessage({ label, button: 'Find someone new', onButton: findPartner })
+    joinPerson(true)   // listed as "alone" so backstage can move me into a group
+  }
+
+  // The whole room disappeared: a Reset, or everyone else is gone
+  async function roomVanished() {
+    const roomId = S.roomId
+    if (await checkReset()) return
+    if (S.roomId === roomId && !['finished', 'left', 'entry', 'gate'].includes(S.phase)) everyoneLeft()
   }
 
   // ── Keep the phone screen from dimming mid-maze (where supported) ──

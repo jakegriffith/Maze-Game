@@ -1,0 +1,331 @@
+// Backstage dashboard (backstage.html): start the session, let late arrivals
+// in, watch every room and queue, and step in when something gets stuck.
+// Rounds still run by themselves inside each group; this page only changes
+// the database, and the phones react.
+
+import { ref, onValue } from 'firebase/database'
+import { db, signIn } from './firebase.js'
+import { config } from './config.js'
+import { presentPlayers } from './multiplayer.js'
+import * as admin from './admin.js'
+
+const root = document.getElementById('backstage')
+
+const S = {
+  lobby: {},           // /lobby
+  rooms: {},           // roomId → room (null once deleted)
+  roomUnsubs: {},      // roomId → unsubscribe
+  offset: 0,           // server clock − this laptop's clock
+  sel: [],             // selected keys, in the order ticked: p:uid, w:uid, r:roomId
+  confirmUntil: 0,     // Reset asks for a second click until then
+  note: '',            // last action's result
+  pressing: false,     // mouse button held down (hold off redrawing)
+}
+
+start()
+
+async function start() {
+  try {
+    await signIn()
+  } catch (err) {
+    console.error(err)
+    root.innerHTML = '<p style="padding:40px 0">Could not connect to Firebase.</p>'
+    return
+  }
+
+  onValue(ref(db, '.info/serverTimeOffset'), (snap) => { S.offset = snap.val() || 0 })
+  onValue(ref(db, 'lobby'), (snap) => {
+    S.lobby = snap.val() || {}
+    watchRooms(Object.keys(S.lobby.rooms || {}))
+  })
+
+  root.addEventListener('pointerdown', () => { S.pressing = true })
+  window.addEventListener('pointerup', () => { S.pressing = false; setTimeout(render, 0) })
+  root.addEventListener('click', onClick)
+  root.addEventListener('change', onTick)
+  render()
+  setInterval(render, config.backstageRefreshSeconds * 1000)
+}
+
+// One listener per room in the index (the rules allow reading a room,
+// not the whole /rooms list)
+function watchRooms(ids) {
+  const want = new Set(ids)
+  for (const id of ids) {
+    if (S.roomUnsubs[id]) continue
+    S.roomUnsubs[id] = onValue(ref(db, `rooms/${id}`), (snap) => {
+      S.rooms[id] = snap.val()
+      if (!snap.exists()) admin.forgetRoom(id).catch(console.error)  // stale index entry
+    })
+  }
+  for (const id of Object.keys(S.roomUnsubs)) {
+    if (!want.has(id)) { S.roomUnsubs[id](); delete S.roomUnsubs[id]; delete S.rooms[id] }
+  }
+}
+
+// ── Reading the state ─────────────────────────────────────────────────
+
+function session() { return S.lobby.session || null }
+
+// People not yet in a room, sorted into lists
+function people() {
+  const ses = session()
+  const lists = { gate: [], holding: [], alone: [] }
+  for (const [uid, p] of Object.entries(S.lobby.people || {})) {
+    if (!p || !p.name || p.room || p.let) continue
+    const person = { uid, name: p.name, since: p.since, kind: 'person', alone: !!p.alone }
+    if (p.alone) lists.alone.push(person)
+    else if (ses?.open && ses.startedAt && p.since > ses.startedAt) lists.holding.push(person)
+    else lists.gate.push(person)
+  }
+  for (const l of Object.values(lists)) l.sort((a, b) => (a.since || 0) - (b.since || 0))
+  return lists
+}
+
+function waitingSlot() {
+  const w = S.lobby.waiting
+  return w && w.uid ? { uid: w.uid, name: w.name, roomId: w.roomId, kind: 'waiting' } : null
+}
+
+// Rooms that are live (not merged on into another room)
+function liveRooms() {
+  return Object.entries(S.rooms)
+    .filter(([, r]) => r && !r.next)
+    .sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0))
+}
+
+function allNames(room) {
+  return Object.entries(room.players || {}).filter(([, p]) => p && p.name)
+}
+
+function presentCount(room) { return Object.keys(presentPlayers(room)).length }
+
+function roomLabel(room) {
+  return allNames(room).map(([, p]) => p.name).join(', ') || '(empty)'
+}
+
+// What the selection can do
+function selection() {
+  const ppl = people()
+  const byKey = {}
+  for (const p of [...ppl.gate, ...ppl.holding, ...ppl.alone]) byKey[`p:${p.uid}`] = p
+  const w = waitingSlot()
+  if (w) byKey[`w:${w.uid}`] = w
+  for (const [id, room] of liveRooms()) byKey[`r:${id}`] = { id, room }
+
+  S.sel = S.sel.filter(k => byKey[k])   // forget anything that's gone
+  const picked = S.sel.map(k => byKey[k])
+  const persons = picked.filter(x => x.kind)
+  const rooms = picked.filter(x => x.room)
+
+  const notBattle = (r) => r.room.mode !== 'battle' && !r.room.ended
+  const pair = (r) => notBattle(r) && presentCount(r.room) === 2 && r.room.stage >= 2
+  const team = (r) => notBattle(r) && presentCount(r.room) >= 1 && r.room.stage >= 2
+
+  return {
+    persons, rooms,
+    canPair:   persons.length === 2 && rooms.length === 0,
+    canMerge:  persons.length === 0 && rooms.length === 2 && rooms.every(pair) &&
+               presentCount(rooms[0].room) + presentCount(rooms[1].room) <= config.maxGroup,
+    canBattle: persons.length === 0 && rooms.length === 2 && rooms.every(team),
+    canMove:   persons.length === 1 && persons[0].alone && rooms.length === 1 &&
+               notBattle(rooms[0]) && presentCount(rooms[0].room) < config.maxGroup,
+  }
+}
+
+// ── Drawing ───────────────────────────────────────────────────────────
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+}
+
+function clock(ms) {
+  const s = Math.max(0, Math.round(ms / 1000))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+function timeOfDay(t) {
+  return new Date(t - S.offset).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+}
+
+function box(key) {
+  return `<input type="checkbox" data-key="${esc(key)}" ${S.sel.includes(key) ? 'checked' : ''}>`
+}
+
+function render() {
+  // Don't swap the page out from under a click that's in progress
+  if (S.pressing) return
+  // Anyone who arrived before Start but hasn't been let in yet
+  admin.sweepGate(session(), S.lobby.people)
+
+  const ses = session()
+  const ppl = people()
+  const w = waitingSlot()
+  const sel = selection()
+  const confirming = Date.now() < S.confirmUntil
+
+  const sessionText = ses?.open
+    ? `Open since ${ses.startedAt ? timeOfDay(ses.startedAt) : '…'}.`
+    : 'Not started. People who scan wait at the gate.'
+
+  const personRow = (p, extra = '') =>
+    `<div class="row"><label>${box(`p:${p.uid}`)}${esc(p.name)}</label>${extra}</div>`
+  const list = (items, fn) => (items.length ? items.map(fn).join('') : '<span class="empty">No one.</span>')
+
+  const queueRows = (queue) => {
+    const entries = Object.entries(S.lobby[queue] || {}).filter(([, e]) => e)
+    if (!entries.length) return '<span class="empty">None.</span>'
+    return entries.map(([id, e]) => {
+      const room = S.rooms[id]
+      const left = (e.since || 0) + config.mergeWaitSeconds * 1000 - Date.now()
+      return `<div class="row">
+        <span>${esc(room ? roomLabel(room) : '…')}</span>
+        <span class="num">${left > 0 ? clock(left) : 'any moment'}</span>
+        <button data-act="sendon" data-queue="${queue}" data-id="${esc(id)}">Send on now</button>
+      </div>`
+    }).join('')
+  }
+
+  const roomRows = liveRooms().map(([id, room]) => {
+    const out = room.out || {}
+    const battle = room.mode === 'battle'
+    const present = presentPlayers(room)
+    const names = allNames(room).map(([uid, p]) => {
+      const gone = !present[uid]
+      const dot = gone ? '○' : '●'
+      const colour = battle && p.team ? ` style="color:${config[p.team]}"` : ''
+      const cls = out[uid] ? ' class="out"' : ''
+      return `<span class="name"><span${colour}>${dot}</span> <span${cls}>${esc(p.name)}</span>` +
+        (gone ? `<button data-act="remove" data-id="${esc(id)}" data-uid="${esc(uid)}">Remove</button>` : '') +
+        `</span>`
+    }).join('')
+
+    let round, status
+    if (battle) {
+      const st = admin.standings(room)
+      round = 'Battle'
+      status = room.winner
+        ? (room.winner === 'tie' ? 'Ended: a draw' : `Ended: ${room.winner === 'red' ? 'Red' : 'Blue'} won`)
+        : `<span style="color:${config.red}">Red ${st.red}</span> · <span style="color:${config.blue}">Blue ${st.blue}</span>`
+    } else {
+      round = `Round ${room.stage}`
+      const ids = Object.keys(present)
+      const ready = ids.filter(u => present[u].ready === room.stage).length
+      status =
+        room.ended === 'peace'           ? 'Ended (no other team came)' :
+        room.found?.[room.stage]         ? (S.lobby.groups?.[id] ? 'Found · waiting to merge' :
+                                            S.lobby.battles?.[id] ? 'Found · waiting for a team' : 'Found') :
+        ready < ids.length               ? `Getting ready (${ready}/${ids.length})` :
+                                           'Playing'
+    }
+    const finished = room.winner || room.ended || (!battle && room.found?.[room.stage])
+    const since = room.stageAt || room.createdAt
+
+    return `<tr>
+      <td>${box(`r:${id}`)}</td>
+      <td><div class="names">${names || '<span class="empty">(empty)</span>'}</div></td>
+      <td>${round}</td>
+      <td>${status}</td>
+      <td class="num">${since ? clock(Date.now() - since) : ''}</td>
+      <td>${finished ? '' : `<button data-act="end" data-id="${esc(id)}">End round</button>`}</td>
+    </tr>`
+  }).join('')
+
+  const picked = [...sel.persons.map(p => p.name), ...sel.rooms.map(r => `(${roomLabel(r.room)})`)]
+
+  root.innerHTML = `
+    <header>
+      <h1>Backstage</h1>
+      <p class="session">${esc(sessionText)}</p>
+      ${ses?.open ? '' : '<button class="big" data-act="start">Start</button>'}
+      <button class="big" data-act="reset">${confirming ? 'Confirm reset' : 'Reset session'}</button>
+    </header>
+
+    <div class="toolbar">
+      <button data-act="pair"   ${sel.canPair ? '' : 'disabled'}>Pair now</button>
+      <button data-act="merge"  ${sel.canMerge ? '' : 'disabled'}>Merge now</button>
+      <button data-act="battle" ${sel.canBattle ? '' : 'disabled'}>Battle now</button>
+      <button data-act="move"   ${sel.canMove ? '' : 'disabled'}>Move here</button>
+      <span class="hint">${picked.length ? `Selected: ${esc(picked.join(', '))}` :
+        'Tick two people to pair them, two pairs to merge, two groups to battle, or someone alone and a room to move them.'}</span>
+    </div>
+    <p class="note">${esc(S.note)}</p>
+
+    <h2>Lobby</h2>
+    <div class="lobby">
+      <div>
+        <h3>Holding (arrived after Start)</h3>
+        <div class="list">${list(ppl.holding, p => personRow(p, `<button data-act="letin" data-uid="${esc(p.uid)}">Let in</button>`))}</div>
+        ${ppl.holding.length ? '<p style="margin-top:8px"><button data-act="letall">Let everyone in</button></p>' : ''}
+        ${ses?.open ? '' : `<h3>At the gate (waiting for Start)</h3><div class="list">${list(ppl.gate, p => personRow(p))}</div>`}
+        <h3>Waiting for a partner</h3>
+        <div class="list">${w ? `<div class="row"><label>${box(`w:${w.uid}`)}${esc(w.name)}</label></div>` : '<span class="empty">No one.</span>'}</div>
+        <h3>Alone (partner left)</h3>
+        <div class="list">${list(ppl.alone, p => personRow(p))}</div>
+      </div>
+      <div>
+        <h3>Pairs waiting to merge</h3>
+        <div class="list">${queueRows('groups')}</div>
+        <h3>Teams waiting for a battle</h3>
+        <div class="list">${queueRows('battles')}</div>
+      </div>
+    </div>
+
+    <h2>Rooms</h2>
+    ${roomRows ? `<table>
+      <tr><th></th><th>Players (● connected, ○ dropped out)</th><th>Round</th><th>Status</th><th>In round</th><th></th></tr>
+      ${roomRows}
+    </table>` : '<p class="empty">No rooms yet.</p>'}
+  `
+}
+
+// ── Actions ───────────────────────────────────────────────────────────
+
+function onTick(e) {
+  const key = e.target.dataset?.key
+  if (!key) return
+  S.sel = S.sel.filter(k => k !== key)
+  if (e.target.checked) S.sel.push(key)
+  render()
+}
+
+async function onClick(e) {
+  const btn = e.target.closest('button[data-act]')
+  if (!btn || btn.disabled) return
+  const { act, id, uid, queue } = btn.dataset
+  const sel = selection()
+
+  const run = async (label, fn) => {
+    S.note = `${label}…`
+    render()
+    try {
+      await fn()
+      S.note = `${label}: done.`
+      S.sel = []
+    } catch (err) {
+      console.error(err)
+      S.note = `${label}: ${err.message || 'something went wrong.'}`
+    }
+    render()
+  }
+
+  switch (act) {
+    case 'start':  return run('Start', admin.startSession)
+    case 'reset':
+      if (Date.now() < S.confirmUntil) {
+        S.confirmUntil = 0
+        return run('Reset', () => admin.resetSession(Object.keys(S.lobby.rooms || {})))
+      }
+      S.confirmUntil = Date.now() + config.confirmSeconds * 1000
+      return render()
+    case 'letin':  return run('Let in', () => admin.letIn(uid))
+    case 'letall': return run('Let everyone in', () => Promise.all(people().holding.map(p => admin.letIn(p.uid))))
+    case 'pair':   return sel.canPair && run('Pair now', () => admin.pairNow(sel.persons[0], sel.persons[1]))
+    case 'merge':  return sel.canMerge && run('Merge now', () => admin.mergeNow(sel.rooms[0].id, sel.rooms[1].id))
+    case 'battle': return sel.canBattle && run('Battle now', () => admin.battleNow(sel.rooms[0].id, sel.rooms[1].id))
+    case 'move':   return sel.canMove && run('Move here', () => admin.moveInto(sel.persons[0], sel.rooms[0].id))
+    case 'sendon': return run('Send on now', () => admin.sendOn(queue, id))
+    case 'end':    return run('End round', () => admin.endRound(id))
+    case 'remove': return run('Remove', () => admin.removePlayer(id, uid))
+  }
+}

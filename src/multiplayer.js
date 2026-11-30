@@ -1,6 +1,6 @@
 import {
   ref, set, get, update, remove, onValue, onDisconnect,
-  runTransaction, push
+  runTransaction, push, serverTimestamp
 } from 'firebase/database'
 import { db } from './firebase.js'
 import { config, gridFor } from './config.js'
@@ -20,6 +20,15 @@ import { config, gridFor } from './config.js'
 //   players/{uid}           name, slot, x, y, vx, vy, stage, ready (+ team, teamSize in battle)
 //   links/{stage}/{a__b}    true once those two balls have touched this round
 //   found/{stage}           true once everyone is linked into one group
+//   stageAt                 when the current round began (for backstage)
+//   players/{uid}/gone      set when that phone disconnects (group carries on)
+//   removed/{uid}           backstage removed this player (no rejoining)
+//   winner                  backstage ended the battle: 'red' | 'blue' | 'tie'
+//
+// /lobby/session            { open, startedAt, epoch } — backstage start gate
+// /lobby/people/{uid}       people not in a room yet: { name, since, alone?, let?, room? }
+// /lobby/rooms/{roomId}     index of rooms (createdAt), so backstage can list them
+//                           (the rules let anyone read one room, not the whole list)
 //
 // Each round's maze seed is `${roomId}-${stage}`, so nothing needs storing.
 // (Everything lives under /lobby and /rooms, which the existing rules allow.)
@@ -29,7 +38,13 @@ const groupsRef = ()          => ref(db, 'lobby/groups')
 const roomRef   = (id)        => ref(db, `rooms/${id}`)
 const playerRef = (id, uid)   => ref(db, `rooms/${id}/players/${uid}`)
 
-function newPlayer(name, slot) {
+// Create a room and list it in the backstage index
+export async function createRoom(id, data) {
+  await set(roomRef(id), data)
+  await set(ref(db, `lobby/rooms/${id}`), data.createdAt || Date.now())
+}
+
+export function newPlayer(name, slot) {
   return { name, slot, x: 0, y: 0, stage: 0, ready: 0 }
 }
 
@@ -38,7 +53,7 @@ function newPlayer(name, slot) {
 export function presentPlayers(room) {
   const out = {}
   for (const [uid, p] of Object.entries(room?.players || {})) {
-    if (p && p.name) out[uid] = p
+    if (p && p.name && !p.gone) out[uid] = p
   }
   return out
 }
@@ -81,11 +96,12 @@ export function joinLobby(uid, name) {
     // ── Player B: build the room ──
     if (role === 'b') {
       const roomId = partner.roomId
-      await onDisconnect(playerRef(roomId, uid)).remove()
-      await set(roomRef(roomId), {
+      await registerPresence(roomId, uid)
+      await createRoom(roomId, {
         stage: 1,
         grid: gridFor(2),
         createdAt: Date.now(),
+        stageAt: Date.now(),
         players: {
           [partner.uid]: newPlayer(partner.name, 0),
           [uid]:         newPlayer(name, 1),
@@ -96,7 +112,6 @@ export function joinLobby(uid, name) {
 
     // ── Player A: wait for B to build the room ──
     await onDisconnect(lobbyRef()).remove()
-    await onDisconnect(playerRef(myRoomId, uid)).remove()
 
     return new Promise((resolve, reject) => {
       let done = false
@@ -213,10 +228,11 @@ export async function createMergedRoom(myRoomId, myRoom, partnerRoomId, partnerS
   const players = {}
   everyone.forEach(([uid, p], i) => { players[uid] = newPlayer(p.name, i) })
 
-  await set(roomRef(newId), {
+  await createRoom(newId, {
     stage: Math.max(myRoom.stage || 0, partnerStage || 0) + 1,
     grid: gridFor(everyone.length),
     createdAt: Date.now(),
+    stageAt: Date.now(),
     players,
   })
   await update(roomRef(myRoomId), { next: newId })
@@ -235,11 +251,12 @@ export async function createBattleRoom(myRoomId, myRoom, partnerRoomId) {
   red.forEach(([uid, p], i)  => { players[uid] = { ...newPlayer(p.name, i), team: 'red',  teamSize: red.length } })
   blue.forEach(([uid, p], i) => { players[uid] = { ...newPlayer(p.name, i), team: 'blue', teamSize: blue.length } })
 
-  await set(roomRef(newId), {
+  await createRoom(newId, {
     mode: 'battle',
     stage: config.battleRound,
     grid: gridFor(red.length + blue.length),
     createdAt: Date.now(),
+    stageAt: Date.now(),
     players,
   })
   await update(roomRef(myRoomId), { next: newId })
@@ -255,6 +272,7 @@ export async function advanceStage(roomId, fromStage) {
     if (!room || room.stage !== fromStage) return room
     room.stage = fromStage + 1
     room.grid = gridFor(Object.keys(presentPlayers(room)).length)
+    room.stageAt = Date.now()
     return room
   })
 }
@@ -271,15 +289,18 @@ export function watchRoom(roomId, onUpdate) {
   return onValue(roomRef(roomId), onUpdate)
 }
 
-// Register "remove me if my phone drops" for this room.
+// Register "mark me gone if my phone drops" for this room. The record stays
+// (so backstage can show who dropped out), but presentPlayers() skips it.
 export function registerPresence(roomId, uid) {
-  return onDisconnect(playerRef(roomId, uid)).remove()
+  return onDisconnect(playerRef(roomId, uid)).update({ gone: serverTimestamp() })
 }
 
-// Put my player record back (after a brief connection drop removed it).
-export async function rejoin(roomId, uid, player) {
+// Put my player record back after a brief connection drop. If the record is
+// still there (marked gone), just clear the mark so team/ready are kept.
+export async function rejoin(roomId, uid, player, existing) {
   await registerPresence(roomId, uid)
-  await set(playerRef(roomId, uid), newPlayer(player.name, player.slot))
+  if (existing && existing.name) await update(playerRef(roomId, uid), { gone: null })
+  else await set(playerRef(roomId, uid), newPlayer(player.name, player.slot))
 }
 
 // Leave a room: drop my record; if nobody's left, delete the room.
@@ -289,6 +310,7 @@ export async function leaveRoom(roomId, uid) {
   const room = (await get(roomRef(roomId))).val()
   if (!room || Object.keys(presentPlayers(room)).length === 0) {
     await remove(roomRef(roomId))
+    await remove(ref(db, `lobby/rooms/${roomId}`))
     await remove(ref(db, `lobby/groups/${roomId}`))
     await remove(ref(db, `lobby/battles/${roomId}`))
   }
@@ -320,4 +342,35 @@ export function writeFound(roomId, stage) {
 // Battle: this player has been knocked out
 export function writeOut(roomId, uid) {
   set(ref(db, `rooms/${roomId}/out/${uid}`), true)
+}
+
+// ── Start gate, holding, left alone (backstage) ──────────────────────
+
+const sessionRef = ()    => ref(db, 'lobby/session')
+const personRef  = (uid) => ref(db, `lobby/people/${uid}`)
+
+// Calls onUpdate(session or null) on every change. Returns unsubscribe.
+export function watchSession(onUpdate) {
+  return onValue(sessionRef(), (snap) => onUpdate(snap.val()))
+}
+
+// Put myself on the backstage list (gate / holding, or alone after a
+// partner left). Removed automatically if my phone drops.
+export async function joinPeople(uid, name, alone = false) {
+  await onDisconnect(personRef(uid)).remove()
+  await set(personRef(uid), { name, since: serverTimestamp(), ...(alone ? { alone: true } : {}) })
+}
+
+export async function leavePeople(uid) {
+  await onDisconnect(personRef(uid)).cancel()
+  await remove(personRef(uid))
+}
+
+// Calls onUpdate(person or null) whenever backstage changes my entry.
+export function watchPerson(uid, onUpdate) {
+  return onValue(personRef(uid), (snap) => onUpdate(snap.val()))
+}
+
+export async function readSession() {
+  return (await get(sessionRef())).val()
 }

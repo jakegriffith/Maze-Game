@@ -23,6 +23,12 @@ const LINES = [
 ]
 const ROTATE_SECONDS = 20
 
+// Live line under the rotating one: how many people are waiting to play
+// (at the gate, in Holding, waiting for a partner, or alone)
+const LIVE_NONE = ''
+const LIVE_ONE  = 'Someone is waiting for a partner.'
+const LIVE_MANY = (n) => `${n} people are waiting.`
+
 // ── Maze QR look ──────────────────────────────────────────────────────
 
 // Width of the maze corridors, as a fraction of one QR square.
@@ -100,6 +106,7 @@ function mountDisplay(container) {
       <div class="display-text">
         <p class="display-title"></p>
         <p class="display-line"></p>
+        <p class="display-live"></p>
         <p class="display-body">Scan with your phone.</p>
         <p class="display-url"></p>
         ${isLocal ? `<p class="display-url">This is a local test address. Phones can't open it. Use the live site for phones.</p>` : ''}
@@ -122,4 +129,25 @@ function mountDisplay(container) {
   }, seconds * 1000)
 }
 
+// Count waiting people live from Firebase. Loaded lazily, so the QR code
+// still shows if Firebase can't be reached.
+async function watchWaiting(el) {
+  try {
+    const { db, signIn } = await import('../firebase.js')
+    const { ref, onValue } = await import('firebase/database')
+    await signIn()
+    onValue(ref(db, 'lobby'), (snap) => {
+      const lobby = snap.val() || {}
+      let n = lobby.waiting?.uid ? 1 : 0
+      for (const p of Object.values(lobby.people || {})) {
+        if (p && p.name && !p.room && !p.let) n++
+      }
+      el.textContent = n === 0 ? LIVE_NONE : n === 1 ? LIVE_ONE : LIVE_MANY(n)
+    })
+  } catch (err) {
+    console.error(err)
+  }
+}
+
 mountDisplay(document.getElementById('display'))
+watchWaiting(document.querySelector('.display-live'))

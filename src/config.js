@@ -32,6 +32,10 @@ export const config = {
   mergeWaitSeconds: 60,  // how long to wait for another group / team before carrying on
   battleTie: 0.5,        // cells/s: if both hit this close in speed, both are out
 
+  // Backstage (backstage.html)
+  backstageRefreshSeconds: 1,  // how often the dashboard redraws
+  confirmSeconds: 5,           // how long "Confirm reset" stays up before going back
+
   // Colors (not meant to be tuned live, just centralised)
   bg: '#f5f0e8',
   ink: '#111111',
