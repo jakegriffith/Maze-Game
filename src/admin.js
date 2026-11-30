@@ -22,6 +22,11 @@ export async function startSession() {
   await update(ref(db, 'lobby/session'), { open: true, startedAt: serverTimestamp() })
 }
 
+// The finale on the laptop page (index.html): show or hide it
+export function showFinale(on) {
+  return update(ref(db, 'lobby/session'), { showFinale: !!on })
+}
+
 // Let in everyone who arrived before Start (and hasn't been let in yet)
 export function sweepGate(session, people) {
   if (!session?.open || !session.startedAt) return
@@ -43,6 +48,7 @@ export async function resetSession(roomIds) {
     'lobby/battles': null,
     'lobby/people': null,
     'lobby/rooms': null,
+    'lobby/finale': null,
     'lobby/session': { open: false, epoch: Date.now() },
   }
   for (const id of roomIds) changes[`rooms/${id}`] = null

@@ -14,6 +14,15 @@ export const config = {
   // Fog of war (0 = no fog / unlimited)
   visibleRadius: 0,
 
+  // Round 1: after a while you start to sense your partner — a short thin
+  // trail of where they just were (their ball stays invisible)
+  trailDelaySeconds: 30,   // from the start of Round 1 until trails appear
+  trailLagSeconds: 1.5,    // the trail's newest point is where they were this long ago
+  trailLengthSeconds: 2.5, // …and it reaches back this much further
+
+  // Finale (laptop page, shown from backstage): one tile per recorded game
+  showPeacefulInFinale: true,  // include groups that ended peacefully (drawn in black)
+
   // Multiplayer: the maze grows as more people share it.
   // [up to this many players, cells per side]
   mazeSizes: [

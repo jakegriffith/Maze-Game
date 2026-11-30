@@ -8,6 +8,7 @@
 
 import QRCode from 'qrcode'
 import { config } from '../config.js'
+import { generateMaze } from '../maze.js'
 
 // ── Words ─────────────────────────────────────────────────────────────
 
@@ -28,6 +29,9 @@ const ROTATE_SECONDS = 20
 const LIVE_NONE = ''
 const LIVE_ONE  = 'Someone is waiting for a partner.'
 const LIVE_MANY = (n) => `${n} people are waiting.`
+
+// Finale (switched on from backstage): shown when no game has finished yet
+const FINALE_EMPTY = 'No games yet.'
 
 // ── Maze QR look ──────────────────────────────────────────────────────
 
@@ -131,23 +135,156 @@ function mountDisplay(container) {
 
 // Count waiting people live from Firebase. Loaded lazily, so the QR code
 // still shows if Firebase can't be reached.
-async function watchWaiting(el) {
+// Also follows the finale switch and the recorded games.
+async function watchLive(el) {
   try {
     const { db, signIn } = await import('../firebase.js')
     const { ref, onValue } = await import('firebase/database')
     await signIn()
-    onValue(ref(db, 'lobby'), (snap) => {
-      const lobby = snap.val() || {}
-      let n = lobby.waiting?.uid ? 1 : 0
-      for (const p of Object.values(lobby.people || {})) {
+
+    let waiting = null
+    let people = null
+    const count = () => {
+      let n = waiting?.uid ? 1 : 0
+      for (const p of Object.values(people || {})) {
         if (p && p.name && !p.room && !p.let) n++
       }
       el.textContent = n === 0 ? LIVE_NONE : n === 1 ? LIVE_ONE : LIVE_MANY(n)
-    })
+    }
+    onValue(ref(db, 'lobby/waiting'), (snap) => { waiting = snap.val(); count() })
+    onValue(ref(db, 'lobby/people'), (snap) => { people = snap.val(); count() })
+
+    onValue(ref(db, 'lobby/session/showFinale'), (snap) => { finale.show = !!snap.val(); drawFinale() })
+    onValue(ref(db, 'lobby/finale'), (snap) => { finale.games = snap.val() || {}; drawFinale() })
   } catch (err) {
     console.error(err)
   }
 }
 
-mountDisplay(document.getElementById('display'))
-watchWaiting(document.querySelector('.display-live'))
+// ── Finale ────────────────────────────────────────────────────────────
+//
+// A map of how everyone moved: one tile per finished game, arranged to fit
+// the screen. Each path is drawn in the colour of the team that player was
+// on at that moment, so it changes colour where they were brought over; a
+// small ring marks each change. Peaceful groups are drawn in black.
+
+const finale = { show: false, games: {} }
+const display = document.getElementById('display')
+const finaleEl = document.getElementById('finale')
+
+function drawFinale() {
+  try { drawFinaleTiles() } catch (err) {
+    console.error(err)              // never leave the projector blank
+    display.style.display = ''
+    finaleEl.style.display = 'none'
+  }
+}
+
+function drawFinaleTiles() {
+  display.style.display = finale.show ? 'none' : ''
+  finaleEl.style.display = finale.show ? '' : 'none'
+  if (!finale.show) return
+
+  const games = Object.values(finale.games)
+    .filter(g => g && g.result && g.seed && g.grid && g.players)
+    .filter(g => g.kind !== 'peace' || config.showPeacefulInFinale)
+    .sort((a, b) => (a.at || 0) - (b.at || 0))
+
+  if (!games.length) {
+    finaleEl.innerHTML = '<p class="finale-empty"></p>'
+    finaleEl.firstChild.textContent = FINALE_EMPTY
+    return
+  }
+
+  // Pick the column count that makes the tiles biggest
+  const W = window.innerWidth
+  const H = window.innerHeight
+  const pad = Math.min(W, H) * 0.05
+  const gap = Math.min(W, H) * 0.04
+  const n = games.length
+  let best = { tile: 0, cols: 1 }
+  for (let cols = 1; cols <= n; cols++) {
+    const rows = Math.ceil(n / cols)
+    const byWidth = (W - 2 * pad - (cols - 1) * gap) / cols
+    // each row also needs room for its caption (about a fifth of the tile, capped)
+    const byHeight = (H - 2 * pad - (rows - 1) * gap) / rows
+    const tile = Math.min(byWidth, byHeight / 1.12, byHeight - 56)
+    if (tile > best.tile) best = { tile, cols }
+  }
+  const tile = Math.floor(best.tile)
+  const font = Math.max(14, Math.min(30, tile * 0.065))
+
+  finaleEl.innerHTML = `<div class="finale-grid" style="grid-template-columns: repeat(${best.cols}, ${tile}px); gap: ${gap}px"></div>`
+  const grid = finaleEl.firstChild
+  for (const g of games) {
+    const cell = document.createElement('div')
+    cell.className = 'finale-tile'
+    cell.innerHTML = gameSvg(g, tile) + `<p class="finale-caption" style="font-size:${font}px"></p>`
+    cell.lastChild.textContent = g.result
+    grid.appendChild(cell)
+  }
+}
+
+function gameSvg(g, size) {
+  const n = g.grid
+  const maze = generateMaze(g.seed, n, n)
+
+  // Walls: every cell's top and left, plus the right and bottom edges
+  const d = []
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const w = maze[r][c].walls
+      if (w[0]) d.push(`M${c} ${r}h1`)
+      if (w[3]) d.push(`M${c} ${r}v1`)
+      if (c === n - 1 && w[1]) d.push(`M${c + 1} ${r}v1`)
+      if (r === n - 1 && w[2]) d.push(`M${c} ${r + 1}h1`)
+    }
+  }
+
+  const peace = g.kind === 'peace'
+  const lines = []
+  const marks = []
+  for (const p of Object.values(g.players)) {
+    // Path: chunks in order → [[t, x, y], …] in cells
+    const nums = Object.keys(p.path || {}).sort().flatMap(k => Object.values(p.path[k]))
+    const pts = []
+    for (let i = 0; i + 2 < nums.length; i += 3) pts.push([nums[i], nums[i + 1] / 10, nums[i + 2] / 10])
+    const sw = []
+    const s = Object.values(p.switches || {})
+    for (let i = 0; i + 3 < s.length; i += 4) sw.push([s[i], s[i + 1] / 10, s[i + 2] / 10, s[i + 3]])
+
+    // Split into runs by team: a new run starts at each switch point
+    let team = p.startTeam
+    let run = []
+    let k = 0
+    const colour = () => (peace ? config.ink : config[team] || config.ink)
+    const endRun = () => { if (run.length > 1) lines.push({ colour: colour(), pts: run }) }
+    for (const [t, x, y] of pts) {
+      while (k < sw.length && sw[k][0] <= t) {
+        const [, sx, sy, to] = sw[k]
+        run.push([sx, sy])
+        endRun()
+        team = to
+        run = [[sx, sy]]
+        k++
+      }
+      run.push([x, y])
+    }
+    endRun()
+    for (const [, sx, sy] of sw) marks.push([sx, sy])
+  }
+
+  // (vector-effect must be on each shape: it isn't inherited from the group)
+  const thin = 'vector-effect="non-scaling-stroke"'
+  const poly = (l) => `<polyline ${thin} points="${l.pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}" stroke="${l.colour}"/>`
+  return `<svg width="${size}" height="${size}" viewBox="-0.2 -0.2 ${n + 0.4} ${n + 0.4}" xmlns="http://www.w3.org/2000/svg">` +
+    `<path d="${d.join('')}" fill="none" stroke="#aaa" stroke-width="1" vector-effect="non-scaling-stroke" stroke-linecap="square"/>` +
+    `<g fill="none" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">${lines.map(poly).join('')}</g>` +
+    `<g fill="${config.bg}" stroke="${config.ink}" stroke-width="1">` +
+    marks.map(([x, y]) => `<circle ${thin} cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="0.28"/>`).join('') + `</g></svg>`
+}
+
+window.addEventListener('resize', drawFinale)
+
+mountDisplay(display)
+watchLive(document.querySelector('.display-live'))

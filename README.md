@@ -4,7 +4,7 @@ A phone game about belonging, made for a digital storytelling class. It moves fr
 
 People in the same room scan a QR code on a shared screen. Each gets a maze on their own phone and rolls a small ball through it.
 
-- **Round 1 (2 people):** Find your partner. You don't know who they are, you can't see them, and you can't talk.
+- **Round 1 (2 people):** Find your partner. You don't know who they are, you can't see them, and you can't talk. At first you drift alone; after 30 seconds you begin to sense them: a faint trail of where they just were.
 - **Round 2 (same 2):** You learn their name and may call out loud (but not look at each other's screens).
 - **Round 3 (4):** Your pair joins another pair. Touching someone **links** you; the round ends when everyone is linked into one group, like a chain of hands. You only see people you've linked with.
 - **Round 4: the battle.** Your group of 4 becomes a team, **Red** or **Blue**, facing another group of 4 in one maze. Everyone can see everyone. No one is knocked out: when Red and Blue collide, the winner brings the other player onto their team. Being near your team matters more than reflexes. It ends when everyone is on one team.
@@ -17,7 +17,7 @@ The maze grows as more people share it: 12×12 for 2, 15×15 for 4, 18×18 for t
 
 | File | Address | Who sees it |
 |---|---|---|
-| `index.html` | `jakegriffith.github.io/Maze-Game/` | The laptop or projector: "Find someone.", a line that changes every 20 seconds, and a QR code drawn as a maze. Leave it up all session. |
+| `index.html` | `jakegriffith.github.io/Maze-Game/` | The laptop or projector: "Find someone.", a line that changes every 20 seconds, and a QR code drawn as a maze. Leave it up all session. At the end, **Show finale** on the dashboard switches it to the finale (see below). |
 | `phone.html` | `jakegriffith.github.io/Maze-Game/phone.html` | Players' phones. The QR code sends people here. |
 | `backstage.html` | `jakegriffith.github.io/Maze-Game/backstage.html` | You, on a second laptop: the control dashboard for running a live session (see **Running a Session**). Nothing links to it. |
 | `phone.html?solo` | `jakegriffith.github.io/Maze-Game/phone.html?solo` | You, while tuning: one player alone with a goal and a hidden tuning panel (press `T` or tap the top-right corner). |
@@ -38,11 +38,11 @@ The maze QR keeps the three big corner squares and the small alignment square so
 ## The Experience, Start to Finish
 
 1. **The laptop shows "Find someone."** next to a QR code.
-2. **"What should we call you?"** The player types a name.
-3. **"Waiting for the game to begin."** Nobody is paired until you press **Start** backstage. Anyone who arrives after Start sees **"Waiting to be let in."** until you let them in.
+2. **"What should we call you?"**, with a smaller line under it: *"Someone will call out for you by this name."* The player types a name. From this first tap on, the phone's screen stays on (see **Screen stays on** below).
+3. **"Waiting for the game to begin."** Every waiting screen also says, in small type, *"Keep this screen open."* Nobody is paired until you press **Start** backstage. Anyone who arrives after Start sees **"Waiting to be let in."** until you let them in.
 4. **"Waiting for someone."** They're paired with the next person let in (with an odd number, one person waits here).
-5. **"Round 1."** Someone else is in this maze, starting from the far corner. You won't be able to see them, so try to find them anyway: you'll know when you bump into each other. Both tap Begin.
-6. **The maze.** A cross-shaped direction pad sits underneath. Hold a direction to roll; let go to coast to a stop. Pressing between two arms moves diagonally.
+5. **"Round 1."** Someone else is in this maze, starting from the far corner. You won't be able to see them, so try to find them anyway. *After a while, you may sense them.* You'll know when you bump into each other. Both tap Begin.
+6. **The maze.** A cross-shaped direction pad sits underneath. Hold a direction to roll; let go to coast to a stop. Pressing between two arms moves diagonally. For the first 30 seconds you're alone. After that, whenever your partner moves you see a short thin black line where they *just were*, never the partner themselves. It starts 1.5 seconds behind them, reaches back about 2.5 seconds, and thins away at its old end. When they stop, it catches up and disappears, so it only ever shows movement.
 7. **"You found someone."** Continue.
 8. **"Their name is Sam."** Round 2 instructions: you may call out to each other, but don't look at each other's screens. Ready → **"Waiting for Sam."**
 9. **Round 2**, then **"You found Sam."** Continue.
@@ -50,9 +50,10 @@ The maze QR keeps the three big corner squares and the small alignment square so
 11. **"Round 3. Your group: Sam, Ana, Ben and you."** Everyone starts apart in a new, bigger maze. You can only see someone once you've bumped into them. Call out. Ready → **"Waiting for everyone."**
 12. **The maze.** Your ball is solid. People you've linked with appear as thin hollow rings, joined by thin lines. The round ends when everyone is linked: **"You found each other."**
 13. **"Waiting for another team."** Your 4 wait for another group that has finished Round 3.
-14. **"Round 4. The battle. You are on Red."** It lists your team and how many are on the other side, plus the rules. Ready.
+14. **"Round 4. The battle. You are on Red."** It lists your team and how many are on the other side, then the rules: *"No one is out. Win a hit and they join your team. Stay close to your team. Hit from the side."* Ready.
 15. **The battle.** Red starts down the left edge, Blue down the right. Everyone is visible in their team colour, and your own ball has a thin black ring so you can find it. Holding a direction builds speed over about a second; letting go coasts to a stop. When you collide with someone from the other team (see **Battle Rules** below), the loser joins the winner's team straight away: their ball changes colour on every phone and they play on for their new team, with a short line above their pad: **"You're on Blue now."**
 16. **"Everyone is Blue."** (or Red) when every player still connected is on one team, with **"You started on Red."** (or Blue) underneath. Begin again returns to the name screen, and from there to Holding.
+17. **The finale** (at the end of the session, when you press **Show finale**): the projector shows a map of how everyone moved, one tile per game.
 
 **How groups grow:** after Round 2, a pair joins the longest-waiting other pair to make a group of 4. If nobody is ready within **60 seconds**, the pair carries on to Round 3 as a pair.
 
@@ -67,11 +68,21 @@ The maze QR keeps the three big corner squares and the small alignment square so
 
 Someone who has just changed team can't be changed again for `conversionImmunitySeconds` (1 second), so collisions don't flip back and forth. If they lose a collision in that second, the two simply bounce apart. Every player's starting team and every team change are recorded, for the ending and a later finale.
 
-**If you step in from backstage:** phones simply follow. A pair you merge or a battle you start moves straight to its intro screen. If you end a round, a finding round counts as found, and a battle ends with the current standings: "Red wins." / "Blue wins." for whichever team has more players right now, or "Neither team wins." if it's even. Someone you remove whose phone reconnects sees "Your group carried on without you." After a Reset, every phone goes back to "Waiting for the game to begin." with its name kept.
+**If you step in from backstage:** phones simply follow. A pair you merge or a battle you start moves straight to its intro screen. If you end a round, a finding round counts as found, and a battle ends with the current standings: **"Mostly Blue."** / **"Mostly Red."** for whichever team has more players right now, or **"Half Red, half Blue."** if it's even, with "You started on Red." (or Blue) underneath, as in the normal ending. The same line becomes that game's caption in the finale. Someone you remove whose phone reconnects sees "Your group carried on without you." After a Reset, every phone goes back to "Waiting for the game to begin." with its name kept.
 
-All wording lives in `src/screens/` and `src/main.js` and can be changed freely. Every tunable number is in `src/config.js`:
+**Screen stays on.** After the player's first tap (entering their name counts), the phone asks not to dim or lock while the game is open, waiting screens included, and asks again whenever the page comes back into view. Supported (as far as I know): Chrome, Edge and Samsung Internet on Android; Safari on iPhone from iOS 16.4 (and in a home-screen web app from iOS 18.4); Firefox from version 126. On anything older, phones just behave as before, so players should still keep the screen awake themselves.
+
+All wording lives in `src/screens/` and `src/main.js` and can be changed freely. Lines you're most likely to change are constants at the top of their file:
+- `NAME_HINT` in `src/screens/entry.js` (under "What should we call you?")
+- `KEEP_OPEN` in `src/screens/waiting.js` (on every waiting screen)
+- `ENDING_ALL`, `ENDING_MOSTLY`, `ENDING_EVEN`, `ENDING_STARTED` in `src/screens/battle.js` (battle endings and finale captions)
+- `TITLE`, `LINES`, `LIVE_*`, `FINALE_EMPTY` in `src/screens/display.js` (laptop page)
+
+Every tunable number is in `src/config.js`:
 - `mazeSizes`, `maxGroup`, `mergeWaitSeconds`: maze sizes, group size, waiting time
 - `ballSize`, `speed`: ball size and top speed (in maze cells)
+- `showPeacefulInFinale` (true): include peaceful groups in the finale
+- `trailDelaySeconds` (30), `trailLagSeconds` (1.5), `trailLengthSeconds` (2.5): the Round 1 trail: when it starts, how far behind the partner it runs, and how long it is
 - `accelSeconds` (1.0): how long holding a direction takes to reach top speed in the battle
 - `accelerateAllRounds` (false): set to true to make Rounds 1–3 speed up gradually too
 - `allyRadius` (3), `tieMargin` (0.5), `bounceCells` (1.5), `conversionImmunitySeconds` (1.0): the battle rules above
@@ -89,7 +100,10 @@ Open `backstage.html` on a second laptop. Rounds still run by themselves inside 
 3. **Press Start.** Everyone at the gate is paired.
 4. **Late arrivals** appear under *Holding*. Press **Let in** next to a name, or **Let everyone in**.
 
+5. **At the end**, press **Show finale**. The laptop page switches straight from the QR code to the finale. **Hide finale** switches it back.
+
 **What you can see:**
+- **Header**: whether the session is open, and how many games have been recorded for the finale (and how many are still being played).
 - **Lobby**: Holding, the person waiting for a partner, people left *alone* when their partner left, pairs waiting to merge and teams waiting for a battle (each with its 60-second countdown).
 - **Rooms**: one row per group: names (● connected, ○ dropped out; battle dots in each player's current team colour, with "(was Red)" after anyone who changed team), the round, what they're doing (getting ready 2/4, playing, found, waiting), and how long they've been in this round.
 
@@ -104,8 +118,20 @@ Open `backstage.html` on a second laptop. Rounds still run by themselves inside 
 
 Buttons on each row:
 - **Send on now** (lobby): a pair waiting to merge carries on to Round 3, or a team waiting for a battle gets the peaceful ending, without waiting out the 60 seconds.
-- **End round** (room): a finding round counts as found; a battle ends as it stands (the team with more players right now wins; equal is a draw).
+- **End round** (room): a finding round counts as found; a battle ends as it stands ("Mostly Blue." / "Mostly Red.", or "Half Red, half Blue." if even).
 - **Remove** (next to a ○): takes someone who dropped out out of their room for good.
+
+### The Finale
+
+Every battle is recorded as it's played: each player's path (about 4 points a second), their name, the team they started on, and where and when they changed team. Groups that end peacefully (no other team came) are recorded from their Round 3. Recordings belong to the session, not the room, so they survive after rooms are deleted. **Reset session** clears them.
+
+**Show finale** turns the laptop page into one tile per finished game, arranged to fill the screen, whether there's 1 or 8:
+- the maze in thin grey lines;
+- each player's path in the colour of the team they were on *at that moment*, so a path turns from red to blue where they were brought over;
+- a small ring at each team change;
+- one line underneath: **"Everyone is Blue."**, **"Everyone is Red."** or **"Found each other."** (peaceful groups, whose paths are black).
+
+If more games finish while it's showing, their tiles appear straight away. Nothing moves or animates. To leave peaceful groups out, set `showPeacefulInFinale` to `false` in `src/config.js`. The line shown before any game has finished ("No games yet.") is `FINALE_EMPTY` at the top of `src/screens/display.js`.
 
 **Firebase rules:** nothing to paste. Everything new lives under `/lobby`, which the existing rules already allow.
 
@@ -174,6 +200,15 @@ To watch a session live, open the Firebase console → **Realtime Database → D
 /lobby/session              open, startedAt, epoch (set by backstage; missing = not started)
 /lobby/people/{uid}         people not in a room: name, since (+ alone, or let / room from backstage)
 /lobby/rooms/{roomId}       list of rooms, so backstage can find them
+/lobby/session/showFinale   true while the laptop page shows the finale
+/lobby/finale/{gameId}      one recorded game, kept all session (Reset clears it):
+  kind                      "battle" or "peace"
+  seed, grid                to redraw its maze
+  at, result                when it started; its closing line ("Everyone is Blue.")
+  players/{uid}             name, startTeam,
+                            path/{c0000…}: chunks of [t, x, y, …] (t in tenths of a second,
+                                           x and y in tenths of a cell), about 4 a second
+                            switches: [t, x, y, team, …] for each team change
 
 /rooms/{roomId}             one room per group or battle (a fresh id every merge)
   stage                     current round, 1–4
@@ -242,6 +277,10 @@ src/
   - An even head-on hit at top speed bounced both 3 cells apart with no change.
   - Bringing everyone onto one team showed "Everyone is Blue." on all 8 phones, each with the right "You started on …".
 - A player leaving mid-round (the rest carry on), and the 60-second carry-on when no group arrives
+- Round 1 trail: tested with two phones (separate browser profiles) against the real Firebase. Nothing appeared for the first 30 seconds while the partner moved. After that, a trail about 7 cells long appeared, its newest end about 4 cells behind the partner, thinning toward its old end. When the partner stopped, it caught up and was gone within about 4 seconds.
+- Finale: a real game recorded from two phones (a pair that ended peacefully: about 4 points a second per player, "Found each other."), plus sample battles written in exactly the phones' format (several team changes, one ended from backstage as "Mostly Red."). Checked at 1, 2, 3, 4 and 5 games on a 1440×900 screen: tiles fit (1, 2, 3, 2 and 3 columns), every team-change ring sits where a path turns from one colour to the other, new games appear while it's showing, Hide brings back the QR code, and Reset clears it all. **Not tested end to end:** a live 8-phone battle being recorded (Firebase was refusing new test accounts at the time). That code works the same way as the peaceful recording, and it can't stop the game if something goes wrong.
+- Screen-on (wake lock): asked for after the first tap, asked again when the page comes back into view, and no errors on a browser without it.
+- Phone screens checked at iPhone 14 and iPhone SE sizes: name screen with its hint, Round 1 brief, battle rules and a waiting screen all fit.
 - Backstage dashboard: tested with 8 simulated phones against the real Firebase. The gate held everyone until Start, Start paired them (odd one out waited), late arrivals sat in Holding until let in, and Let everyone in, Pair now, End round (finding and battle), Merge now, Remove, Move here, Send on now, Battle now and Reset all worked. Begin again leads to Holding, and the laptop's live line counted correctly. A separate run without the dashboard (two pairs merging by themselves, then the peaceful ending) still worked as before.
 
 ### What's Left
@@ -249,17 +288,18 @@ src/
 1. **Play it with real phones:** 2, then 4, then 8 for a battle.
 2. **Artistic decisions:**
    - Wording of every screen, especially the battle rules and its ending.
+   - Round 1 trail timing: `trailDelaySeconds`, `trailLagSeconds`, `trailLengthSeconds`.
    - Battle feel: `accelSeconds`, `allyRadius`, `tieMargin`, `bounceCells`.
    - Maze sizes (`mazeSizes` in `src/config.js`).
    - Is 60 seconds the right wait for another group or team (`mergeWaitSeconds`)?
    - Team colours (`red`, `blue` in `src/config.js`).
-3. **Try the dashboard once with real phones** before the class, including Reset.
+3. **Try the dashboard once with real phones** before the class, including Reset and Show finale.
 
 ### Things to Know on the Day
 - Press **Reset session** backstage before people arrive, then **Start** when you're ready.
 - If a phone locks or switches apps mid-game, its connection may drop. The group carries on without them, and the phone rejoins if it reconnects in time. Ask players to keep the game open.
 - With an odd number of players, one person waits until someone new scans.
 - Many groups can play at once, each in its own private maze. Firebase's free plan allows 100 phones connected at once.
-- A battle needs two groups to finish Round 3 within about a minute of each other. Starting people in waves of about 8 helps.
+- Battles line up by themselves now: with the start gate, everyone begins together, so groups tend to finish Round 3 around the same time and are matched automatically. If one group finishes much later, start their battle yourself with **Battle now** (or send a waiting team on with **Send on now**). No need to start people in waves.
 - Firebase limits how many new anonymous sign-ins can come from one internet address in a short time. A class is nowhere near it, but heavy automated testing can hit it (phones then show "Could not connect."); it clears on its own.
 - After publishing an update, wait about 10 minutes (or refresh each phone) before playing. Phones can hold on to old files for a few minutes.

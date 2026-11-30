@@ -3,12 +3,15 @@ import { createGame, slotCell, teamCell } from './game.js'
 import { createPadInput } from './input.js'
 import { createTuningPanel } from './tuning.js'
 import { showScreen, hideAllScreens } from './router.js'
+import { keepScreenOn } from './wakelock.js'
 
 // phone.html        → two-player game
 // phone.html?solo   → solo tuning demo
 // (The laptop QR screen is index.html — see display.js)
 
 const isSolo = new URLSearchParams(window.location.search).has('solo')
+
+keepScreenOn()   // after the first tap, the screen stays on (where supported)
 
 if (isSolo) {
   runSolo()
@@ -96,7 +99,7 @@ async function runMultiplayer() {
   const { mountInstructions } = await import('./screens/instructions.js')
   const { mountRound2 }       = await import('./screens/round2.js')
   const { mountGroup }        = await import('./screens/group.js')
-  const { mountBattle }       = await import('./screens/battle.js')
+  const { mountBattle, ENDING_ALL, ENDING_MOSTLY, ENDING_EVEN, ENDING_STARTED } = await import('./screens/battle.js')
   const { mountMessage }      = await import('./screens/message.js')
 
   const screen = (id) => document.getElementById(`screen-${id}`)
@@ -154,6 +157,8 @@ async function runMultiplayer() {
     lastBounce: null,    // battle: id of the last bounce I applied
     noticeTimer: null,
     notice: null,        // battle: the line shown above the pad, if any
+    trail: null,         // Round 1: { start, pts: { uid: [{ t, x, y }] } } (see partnerTrails)
+    rec: null,           // finale recording of this round (battle, or Round 3 in case it ends peacefully)
     battlePlayers: {},   // battle: latest player records
     session: null,       // /lobby/session (backstage start gate)
     unsubSession: null,
@@ -170,8 +175,8 @@ async function runMultiplayer() {
   let input = null
   let loopId = 0
   let posWriteTs = 0
-  let wakeLock = null
   if (debug) window.__room = () => ({ id: S.roomId, uid: S.uid, room: S.room, phase: S.phase, notice: S.notice, bounced: S.lastBounce })
+  if (debug) window.__trails = () => partnerTrails(performance.now())
 
   goToEntry()
 
@@ -377,7 +382,7 @@ async function runMultiplayer() {
 
     // Backstage ended the battle with the current standings
     if (room.winner && room.mode === 'battle') {
-      return battleOver(room.winner === 'tie' ? 'Neither team wins.' : `${cap(room.winner)} wins.`, players[S.uid])
+      return battleOver(room.winner === 'tie' ? ENDING_EVEN : ENDING_MOSTLY(cap(room.winner)), players[S.uid])
     }
 
     if (S.phase === 'joining') {
@@ -491,10 +496,11 @@ async function runMultiplayer() {
     game = createGame(mazeCanvas, () => {}, start)
     game.start(mp.seedFor(S.roomId, S.stage), grid)
     game.setAccelerate(S.battle || config.accelerateAllRounds)
+    S.trail = S.stage === 1 && !S.battle ? { start: performance.now(), pts: {} } : null
+    startRecording(me, grid)
     if (debug) window.__maze = game
 
     hideAllScreens()  // reveals the maze behind the overlays
-    keepAwake()
     startLoop()
     if (S.battle) updateBattle(S.room, players)
     else updateLinks(S.room, players)
@@ -508,6 +514,7 @@ async function runMultiplayer() {
       if (id !== S.uid && p.stage === S.stage) others[id] = { mx: p.x, my: p.y }
     }
     game.setOthers(others)
+    if (S.trail) bufferTrail(others)
 
     const links = Object.keys(room.links?.[S.stage] || {})
       .map(key => key.split('__'))
@@ -535,7 +542,10 @@ async function runMultiplayer() {
     const me = players[S.uid]
     S.battlePlayers = players
 
-    if (S.myTeam && me.team !== S.myTeam) setNotice(`You\u2019re on ${cap(me.team)} now.`)
+    if (S.myTeam && me.team !== S.myTeam) {
+      setNotice(`You\u2019re on ${cap(me.team)} now.`)
+      recordSwitch(me.team)
+    }
     S.myTeam = me.team
 
     const bounce = room.bounces?.[S.uid]
@@ -556,7 +566,7 @@ async function runMultiplayer() {
 
     // Everyone still here is on one team → it's over
     const teams = new Set(Object.values(players).map(p => p.team))
-    if (teams.size === 1) battleOver(`Everyone is ${cap(me.team)}.`, me)
+    if (teams.size === 1) battleOver(ENDING_ALL(cap(me.team)), me)
   }
 
   // Battle: when I touch someone from the other team, the lower uid of the
@@ -644,6 +654,138 @@ async function runMultiplayer() {
     if (text) S.noticeTimer = setTimeout(() => { S.notice = null; input.setNotice(null) }, config.conversionNoticeSeconds * 1000)
   }
 
+  // ── Round 1 trails ─────────────────────────────────────────────────
+  //
+  // Each phone keeps a short history of where its partner has been, from
+  // the positions already being shared (no extra database writes), stamped
+  // with when they arrived here. Each frame it draws the part of that path
+  // from (now − lag − length) to (now − lag). When the partner stops, no new
+  // points arrive, so the window slides onto the spot where they stopped
+  // and the trail shrinks away to nothing: it only ever shows movement.
+
+  function bufferTrail(others) {
+    const now = performance.now()
+    const keep = (config.trailLagSeconds + config.trailLengthSeconds + 2) * 1000
+    for (const [id, o] of Object.entries(others)) {
+      const pts = (S.trail.pts[id] ||= [])
+      const last = pts[pts.length - 1]
+      if (last && last.x === o.mx && last.y === o.my) continue
+      // They'd been still: hold the old spot until just before this move,
+      // so the trail doesn't drift slowly across the time they stood still
+      if (last && now - last.t > 250) pts.push({ t: now - 100, x: last.x, y: last.y })
+      pts.push({ t: now, x: o.mx, y: o.my })
+      // Forget what's too old to draw (keeping one point before the window)
+      while (pts.length > 2 && pts[1].t < now - keep) pts.shift()
+    }
+  }
+
+  function partnerTrails(now) {
+    if (!S.trail || now - S.trail.start < config.trailDelaySeconds * 1000) return []
+    const head = now - config.trailLagSeconds * 1000
+    const span = config.trailLengthSeconds * 1000
+    const tail = head - span
+    const out = []
+    for (const pts of Object.values(S.trail.pts)) {
+      if (!pts.length || pts[0].t > head) continue
+      // Where they were at time t (straight between the points we have)
+      const at = (t) => {
+        if (t >= pts[pts.length - 1].t) return pts[pts.length - 1]
+        let i = 0
+        while (pts[i + 1].t < t) i++
+        const a = pts[i]
+        const b = pts[i + 1]
+        const k = (t - a.t) / (b.t - a.t || 1)
+        return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }
+      }
+      const start = Math.max(tail, pts[0].t)
+      const line = [{ ...at(head), f: 0 }]
+      for (let i = pts.length - 1; i >= 0; i--) {
+        if (pts[i].t < head && pts[i].t > start) line.push({ x: pts[i].x, y: pts[i].y, f: (head - pts[i].t) / span })
+      }
+      line.push({ ...at(start), f: (head - start) / span })
+      out.push(line)
+    }
+    return out
+  }
+
+  // ── Finale recording ───────────────────────────────────────────────
+  //
+  // Battles are recorded as they're played (a chunk every few seconds, so a
+  // phone that drops keeps what it sent). Round 3 is recorded on the phone
+  // and only written if the group ends peacefully. Each phone writes its own
+  // path; see multiplayer.js for the layout.
+
+  const SAMPLE_MS = 250
+  const FLUSH_MS = 5000
+
+  function startRecording(me, grid) {
+    S.rec = null
+    const battle = S.battle
+    if (!battle && S.stage !== config.lastLinkRound) return
+    S.rec = {
+      gameId: S.roomId,
+      kind: battle ? 'battle' : 'peace',
+      seed: mp.seedFor(S.roomId, S.stage),
+      grid,
+      startTeam: battle ? (me.startTeam || me.team) : null,
+      start: performance.now(),
+      lastSample: -Infinity,
+      lastFlush: performance.now(),
+      pending: [],
+      chunk: 0,
+      switches: [],
+      live: battle,
+    }
+    if (battle) {
+      const r = S.rec
+      mp.writeGameInfo(r.gameId, { kind: r.kind, seed: r.seed, grid: r.grid }).catch(console.error)
+      mp.writeRecordedPlayer(r.gameId, S.uid, S.name, r.startTeam).catch(console.error)
+    }
+  }
+
+  // Tenths of a second since the round began, and my position in tenths of a cell
+  function recPoint(ts = performance.now()) {
+    const { mx, my } = game.getPosition()
+    return [Math.round((ts - S.rec.start) / 100), Math.round(mx * 10), Math.round(my * 10)]
+  }
+
+  function recordSample(ts) {
+    const r = S.rec
+    if (ts - r.lastSample < SAMPLE_MS) return
+    r.lastSample = ts
+    r.pending.push(...recPoint(ts))
+    if (r.live && ts - r.lastFlush >= FLUSH_MS) flushRecording(r)
+  }
+
+  function recordSwitch(team) {
+    const r = S.rec
+    if (!r || r.kind !== 'battle' || !game) return
+    const p = recPoint()
+    r.pending.push(...p)   // so the path reaches the exact switch point
+    r.switches.push(...p, team)
+    mp.writeSwitches(r.gameId, S.uid, r.switches).catch(console.error)
+  }
+
+  function flushRecording(r) {
+    r.lastFlush = performance.now()
+    if (!r.pending.length) return
+    mp.writePathChunk(r.gameId, S.uid, r.chunk++, r.pending).catch(console.error)
+    r.pending = []
+  }
+
+  // The game is over: send the rest, and the closing line
+  function finishRecording(kind, result) {
+    const r = S.rec
+    S.rec = null
+    if (!r || r.kind !== kind || r.gameId !== S.roomId) return
+    if (!r.live) {
+      mp.writeGameInfo(r.gameId, { kind: r.kind, seed: r.seed, grid: r.grid }).catch(console.error)
+      mp.writeRecordedPlayer(r.gameId, S.uid, S.name, null).catch(console.error)
+    }
+    flushRecording(r)
+    mp.writeGameResult(r.gameId, result).catch(console.error)
+  }
+
   function startLoop() {
     const myLoop = ++loopId
     let lastTs = null
@@ -657,7 +799,10 @@ async function runMultiplayer() {
       const { dx, dy } = input.getDirection()
       game.setDirection(dx, dy)
       game.step(dt)
+      // (guarded: a problem in the trail or the finale recording must never stop the game)
+      if (S.trail) { try { game.setTrails(partnerTrails(performance.now())) } catch (err) { console.error(err); S.trail = null } }
       game.draw()
+      if (S.rec) { try { recordSample(ts) } catch (err) { console.error(err); S.rec = null } }
 
       // Share position + velocity ~12 times a second
       if (ts - posWriteTs > 83) {
@@ -687,7 +832,6 @@ async function runMultiplayer() {
   function stopLoop() {
     loopId++
     posWriteTs = 0
-    releaseWake()
   }
 
   // ── End of a round ─────────────────────────────────────────────────
@@ -740,6 +884,7 @@ async function runMultiplayer() {
   // No other team arrived: the game ends with the group you found
   function peacefulEnding() {
     const n = S.otherNames.length + 1
+    finishRecording('peace', 'Found each other.')
     finishRoom()
     showMessage({
       label: 'You found each other.',
@@ -752,12 +897,13 @@ async function runMultiplayer() {
   // "Everyone is Blue." / "You started on Red."
   function battleOver(label, me) {
     if (S.phase === 'finished') return
+    finishRecording('battle', label)
     finishRoom()
     if (input) input.setDisabled(null)
     setNotice(null)
     showMessage({
       label,
-      body: `You started on ${cap(me.startTeam || me.team)}.`,
+      body: ENDING_STARTED(cap(me.startTeam || me.team)),
       button: 'Begin again',
       onButton: goToEntry,
     })
@@ -837,19 +983,6 @@ async function runMultiplayer() {
     if (S.roomId === roomId && !['finished', 'left', 'entry', 'gate'].includes(S.phase)) everyoneLeft()
   }
 
-  // ── Keep the phone screen from dimming mid-maze (where supported) ──
-
-  async function keepAwake() {
-    try {
-      if ('wakeLock' in navigator && !wakeLock) {
-        wakeLock = await navigator.wakeLock.request('screen')
-      }
-    } catch { /* not supported or not allowed — fine */ }
-  }
-
-  function releaseWake() {
-    if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null }
-  }
 }
 
 // 'red' → 'Red'

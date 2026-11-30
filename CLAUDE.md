@@ -4,9 +4,10 @@
 
 A multiplayer maze game for a digital storytelling class about belonging, moving from disembodiment to embodiment, from strangers to a group to group-vs-group. People in the same room, each on their own phone, roll a small ball through a shared maze.
 
-- **Round 1 (pair):** anonymous, no talking. Find each other (touch).
+- **Round 1 (pair):** anonymous, no talking. Find each other (touch). After `trailDelaySeconds` each phone draws a thin trail of the partner's path, lagging `trailLagSeconds`, `trailLengthSeconds` long, thinning to the old end (partner ball stays hidden). Built per phone from the already-synced positions (arrival-time buffer in main.js; no new DB writes); vanishes when the partner stops.
 - **Round 2 (same pair):** names revealed, may call out loud (not look at screens).
 - **Round 3:** pairs merge into groups of 4 (longest-waiting pair; 60 s wait, then carry on as a pair). Touching links; the round ends when everyone is linked; you only see your linked cluster.
+- **Finale:** backstage "Show finale" sets /lobby/session/showFinale; index.html swaps the QR for one SVG tile per finished game in /lobby/finale (maze walls grey, paths coloured by team at that moment, ring at each switch, caption = result). Phones record their own path (4 Hz, tenths) during battles (chunks every 5 s) and Round 3 (written only on peaceful ending). `showPeacefulInFinale`.
 - **Round 4: battle, 4 vs 4.** After R3, groups queue for any other team (60 s, else peaceful ending). Red (claimer) vs Blue, everyone visible in team colours, speed builds over `accelSeconds`. No knockouts: collision loser converts to the winner's team. Order: more teammates within `allyRadius` (incl. self) → else higher speed toward the other → within `tieMargin` both bounce `bounceCells` from the meeting point. `conversionImmunitySeconds` after a change (losing then = bounce). Ends when all present players share a team: "Everyone is Blue." / "You started on Red." 
 - The maze grows with player count (`config.mazeSizes`: 2→12, 4→15, 8→18, 12→22). Ball size and speed are in cell units.
 
@@ -23,14 +24,14 @@ Many groups play at once on a rolling basis. Entry is through a QR code on a sep
 
 ## Stack
 
-- **Frontend:** Plain JavaScript ES modules, **no build step** (no Vite/npm). External libs via `<script type="importmap">` in each HTML file: Firebase 13.4.0 from gstatic, `qrcode@1.5.4` from jsdelivr `+esm`. User deploys by drag-and-drop upload to a GitHub repo served by GitHub Pages (no build).
+- **Frontend:** Plain JavaScript ES modules, **no build step** (no Vite/npm). External libs via `<script type="importmap">` in each HTML file: Firebase 13.4.0 from gstatic, `qrcode@1.5.4` from jsdelivr `+esm`. Claude commits and pushes to the GitHub repo; GitHub Pages serves it (no build).
 - **Sync:** Firebase Realtime Database + anonymous auth
 - **Hosting:** GitHub Pages — repo https://github.com/jakegriffith/Maze-Game (public), deploy from branch main /root, live at https://jakegriffith.github.io/Maze-Game/. **Workflow: after every change, commit and `git push` (user's standing request); site updates in ~1 min.** Push uses the saved macOS keychain login (no gh CLI installed). Moved off Netlify Nov 2026: Netlify's free-plan "Powered by Netlify" badge covered the D-pad. All paths must stay relative (site lives under /Maze-Game/ — path is case-sensitive).
 - **Entry:** QR code on a separate display screen
 
 ## Current State
 
-Rounds 1–3 (pairs → groups of 4) + Round 4 Red vs Blue battle (4 vs 4) are built, plus the backstage dashboard (start gate, Holding, live view, overrides, Reset), tested with 8 headless phones + backstage page against real Firebase (rig was puppeteer in the scratchpad; not in repo). Verified end to end with 8 headless-Chrome "phones" against real Firebase: groups 2→4, grids 12→15→18, battle formation, and the conversion battle (numbers beat speed, side hit converts, even head-on bounces, "Everyone is Blue."). Not yet played on real phones. `phone.html?debug` exposes `window.__maze` (game: `teleport`, `grid`, `maze`, set when a round starts) and `window.__room()` ({id, uid, room, phase, notice, bounced}, from page load) for automated tests. Firebase throttles anonymous sign-ups per IP: heavy test runs eventually get "Could not connect."; wait it out.
+Rounds 1–3 (pairs → groups of 4) + Round 4 Red vs Blue battle (4 vs 4) are built, plus the backstage dashboard (start gate, Holding, live view, overrides, Reset), tested with 8 headless phones + backstage page against real Firebase (rig was puppeteer in the scratchpad; not in repo). Verified end to end with 8 headless-Chrome "phones" against real Firebase: groups 2→4, grids 12→15→18, battle formation, and the conversion battle (numbers beat speed, side hit converts, even head-on bounces, "Everyone is Blue."). Not yet played on real phones. `phone.html?debug` exposes `window.__maze` (game: `teleport`, `grid`, `maze`, set when a round starts) and `window.__room()` ({id, uid, room, phase, notice, bounced}, from page load) and `window.__trails()` (Round 1 trail polylines) for automated tests. Firebase throttles anonymous sign-ups per IP: heavy test runs eventually get "Could not connect."; wait it out.
 
 ## Pages (local: `python3 -m http.server 8000`)
 
@@ -53,7 +54,7 @@ src/
                         createGame(canvas, onWin, 'solo' | [col,row]); start(seed, grid)
                         slotCell() (finding rounds), teamCell() (battle start spots)
                         setDirection(dx,dy), setAccelerate(on), getPosition(), getVelocity() (cells/s),
-                        setOthers(), setScene({balls, lines, me}), touching(), push(dx,dy) (wall-safe),
+                        setOthers(), setScene({balls, lines, me}), setTrails([[{x,y,f}]]), touching(), push(dx,dy) (wall-safe),
                         teleport(), maze (debug)
   input.js            — D-pad drawn on pad canvas (touch by angle from centre, corners = diagonal,
                         multi-touch), mouse, arrow keys → getDirection(); draw(); setDisabled(text);
@@ -92,6 +93,8 @@ database.rules.json   — Firebase rules to paste into the console
 /lobby/session            ← {open, startedAt, epoch}; missing = closed; epoch change = Reset
 /lobby/people/{uid}       ← gate/holding/alone: {name, since, alone?, let?, room?}
 /lobby/rooms/{roomId}     ← room index (rules can't list /rooms), written by createRoom
+/lobby/finale/{gameId}    ← finale recording {kind, seed, grid, at, result, players/{uid}/{name, startTeam, path/{cNNNN}, switches}}
+                            (not under /lobby/session: phones watch that node)
 /rooms/{roomId}
   stage, grid, stageAt    ← current round + maze size + start time (advanceStage sets all)
   winner                  ← backstage ended battle: red | blue | tie
@@ -130,6 +133,10 @@ Battle collisions: the lower uid of a touching red/blue pair judges (own live po
 - Ball must never tunnel through walls at any frame rate (sub-step physics)
 - Visible radius slider = fog-of-war, default unlimited
 - Firebase is lazily imported so the solo path never loads it
-- `onDisconnect` marks only that player `gone`; group continues. Last one out deletes the room. Alone → "…left."
+- `onDisconnect` marks only that player `gone`; group continues.
+- Wake lock: `src/wakelock.js` keepScreenOn() (first tap, re-request on visibilitychange), used by solo and multiplayer.
+- Wording constants: NAME_HINT (entry.js), KEEP_OPEN (waiting.js, all waiting screens), ENDING_* (battle.js: Everyone is X / Mostly X / Half Red, half Blue / You started on X).
+- Game loop guards trail + recording in try/catch so they can't stop play; finale draw falls back to the QR screen on error.
+- Testing: Firebase throttles anonymous sign-ups per IP (~100/h). Test rig keeps saved browser profiles (scratchpad rig/profiles) so accounts are reused; only 2 existed at the time (backstage, laptop). Last one out deletes the room. Alone → "…left."
 - A phone whose node vanished (connection blip) re-adds itself via `rejoin()`
 - Testing two players on one machine needs a normal + private window (same-browser tabs share an anonymous uid)

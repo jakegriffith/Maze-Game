@@ -19,6 +19,7 @@ const S = {
   sel: [],             // selected keys, in the order ticked: p:uid, w:uid, r:roomId
   confirmUntil: 0,     // Reset asks for a second click until then
   note: '',            // last action's result
+  finale: { games: 0, done: 0 },  // recorded games (for the finale)
   pressing: false,     // mouse button held down (hold off redrawing)
 }
 
@@ -34,9 +35,19 @@ async function start() {
   }
 
   onValue(ref(db, '.info/serverTimeOffset'), (snap) => { S.offset = snap.val() || 0 })
-  onValue(ref(db, 'lobby'), (snap) => {
-    S.lobby = snap.val() || {}
-    watchRooms(Object.keys(S.lobby.rooms || {}))
+  // Each part of /lobby separately, leaving out the finale recordings
+  // (only their count is needed here)
+  for (const part of ['session', 'people', 'waiting', 'groups', 'battles', 'rooms']) {
+    onValue(ref(db, `lobby/${part}`), (snap) => {
+      S.lobby[part] = snap.val()
+      if (part === 'rooms') watchRooms(Object.keys(S.lobby.rooms || {}))
+    })
+  }
+  onValue(ref(db, 'lobby/finale'), (snap) => {
+    let games = 0
+    let done = 0
+    snap.forEach((g) => { games++; if (g.child('result').exists()) done++ })
+    S.finale = { games, done }
   })
 
   root.addEventListener('pointerdown', () => { S.pressing = true })
@@ -167,6 +178,9 @@ function render() {
   const sessionText = ses?.open
     ? `Open since ${ses.startedAt ? timeOfDay(ses.startedAt) : '…'}.`
     : 'Not started. People who scan wait at the gate.'
+  const finaleText = `Finale: ${S.finale.done} game${S.finale.done === 1 ? '' : 's'} recorded` +
+    (S.finale.games > S.finale.done ? `, ${S.finale.games - S.finale.done} still playing` : '') +
+    (ses?.showFinale ? '. Showing on the laptop page.' : '.')
 
   const personRow = (p, extra = '') =>
     `<div class="row"><label>${box(`p:${p.uid}`)}${esc(p.name)}</label>${extra}</div>`
@@ -205,7 +219,7 @@ function render() {
       const st = admin.standings(room)
       round = 'Battle'
       status = room.winner
-        ? (room.winner === 'tie' ? 'Ended: a draw' : `Ended: ${room.winner === 'red' ? 'Red' : 'Blue'} won`)
+        ? (room.winner === 'tie' ? 'Ended: half and half' : `Ended: mostly ${room.winner === 'red' ? 'Red' : 'Blue'}`)
         : `<span style="color:${config.red}">Red ${st.red}</span> · <span style="color:${config.blue}">Blue ${st.blue}</span>`
     } else {
       round = `Round ${room.stage}`
@@ -236,8 +250,11 @@ function render() {
   root.innerHTML = `
     <header>
       <h1>Backstage</h1>
-      <p class="session">${esc(sessionText)}</p>
+      <p class="session">${esc(sessionText)}<br>${esc(finaleText)}</p>
       ${ses?.open ? '' : '<button class="big" data-act="start">Start</button>'}
+      ${ses?.showFinale
+        ? '<button class="big" data-act="hidefinale">Hide finale</button>'
+        : '<button class="big" data-act="showfinale">Show finale</button>'}
       <button class="big" data-act="reset">${confirming ? 'Confirm reset' : 'Reset session'}</button>
     </header>
 
@@ -311,6 +328,8 @@ async function onClick(e) {
 
   switch (act) {
     case 'start':  return run('Start', admin.startSession)
+    case 'showfinale': return run('Show finale', () => admin.showFinale(true))
+    case 'hidefinale': return run('Hide finale', () => admin.showFinale(false))
     case 'reset':
       if (Date.now() < S.confirmUntil) {
         S.confirmUntil = 0

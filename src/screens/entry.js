@@ -1,9 +1,15 @@
 // Entry screen: asks for a name, calls onSubmit(name) when confirmed.
 
+// The smaller line under the question
+const NAME_HINT = 'Someone will call out for you by this name.'
+
 export function mountEntry(container, onSubmit) {
   container.innerHTML = `
     <div class="screen-inner">
-      <p class="screen-label">What should we call you?</p>
+      <div>
+        <p class="screen-label">What should we call you?</p>
+        <p class="screen-note entry-hint"></p>
+      </div>
       <input
         id="entry-name"
         type="text"
@@ -17,6 +23,8 @@ export function mountEntry(container, onSubmit) {
       <button id="entry-btn">Continue</button>
     </div>
   `
+
+  container.querySelector('.entry-hint').textContent = NAME_HINT
 
   const input = container.querySelector('#entry-name')
   const btn   = container.querySelector('#entry-btn')

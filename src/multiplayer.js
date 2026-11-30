@@ -405,3 +405,42 @@ export function watchPerson(uid, onUpdate) {
 export async function readSession() {
   return (await get(sessionRef())).val()
 }
+
+// ── Finale recordings ─────────────────────────────────────────────────
+//
+// /lobby/finale/{gameId}      one recorded game (gameId = its room id);
+//                             kept for the whole session (rooms get deleted),
+//                             cleared by Reset
+//   kind                      'battle' | 'peace'
+//   seed, grid                to redraw the maze
+//   at                        when it started (server time)
+//   result                    the closing line ("Everyone is Blue." …)
+//   players/{uid}
+//     name, startTeam         (startTeam absent for a peaceful group)
+//     path/{c0000…}           chunks of [t, x, y, t, x, y, …]: t in tenths of a
+//                             second since the round began, x/y in tenths of a cell
+//     switches                [t, x, y, team, …] each time they changed team
+//
+// Each phone writes only its own player record, a chunk at a time.
+
+const finaleRef = (gameId, rest = '') => ref(db, `lobby/finale/${gameId}${rest}`)
+
+export function writeGameInfo(gameId, info) {
+  return update(finaleRef(gameId), { ...info, at: serverTimestamp() })
+}
+
+export function writeGameResult(gameId, result) {
+  return update(finaleRef(gameId), { result })
+}
+
+export function writeRecordedPlayer(gameId, uid, name, startTeam) {
+  return update(finaleRef(gameId, `/players/${uid}`), { name, ...(startTeam ? { startTeam } : {}) })
+}
+
+export function writePathChunk(gameId, uid, index, numbers) {
+  return set(finaleRef(gameId, `/players/${uid}/path/c${String(index).padStart(4, '0')}`), numbers)
+}
+
+export function writeSwitches(gameId, uid, numbers) {
+  return set(finaleRef(gameId, `/players/${uid}/switches`), numbers)
+}

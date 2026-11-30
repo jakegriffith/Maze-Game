@@ -52,6 +52,9 @@ export function createGame(mazeCanvas, onWin, role = 'solo') {
   let others = {}
   // What to draw for other players (see setScene)
   let scene = { balls: [], lines: [], me: {} }
+  // Round 1 trails: lists of { x, y, f } in cells, newest first; f = 0 at
+  // the newest end … 1 at the oldest (where the line has thinned away)
+  let trails = []
 
   let won = false
 
@@ -69,6 +72,7 @@ export function createGame(mazeCanvas, onWin, role = 'solo') {
     held = null
     others = {}
     scene = { balls: [], lines: [], me: {} }
+    trails = []
 
     if (role === 'solo') {
       // Solo: start top-left, goal bottom-right
@@ -248,11 +252,34 @@ export function createGame(mazeCanvas, onWin, role = 'solo') {
 
     drawMaze()
     if (role === 'solo') drawGoal()
-    else drawOthers()
+    else { drawTrails(); drawOthers() }
 
     if (vis > 0) ctx.restore()
 
     drawBall()
+  }
+
+  // Thin black line, thinning to nothing toward its oldest end
+  function drawTrails() {
+    if (!trails.length) return
+    const MAX_WIDTH = 1.5
+    ctx.save()
+    ctx.strokeStyle = config.ink
+    ctx.lineCap = 'round'
+    for (const pts of trails) {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i]
+        const b = pts[i + 1]
+        const w = MAX_WIDTH * (1 - (a.f + b.f) / 2)
+        if (w < 0.15) continue
+        ctx.lineWidth = w
+        ctx.beginPath()
+        ctx.moveTo(a.x * cellSize, a.y * cellSize)
+        ctx.lineTo(b.x * cellSize, b.y * cellSize)
+        ctx.stroke()
+      }
+    }
+    ctx.restore()
   }
 
   // Other players, as described by setScene():
@@ -414,6 +441,11 @@ export function createGame(mazeCanvas, onWin, role = 'solo') {
     // Other players' positions this round (maze coords): { id: { mx, my } }
     setOthers(map) {
       others = map
+    },
+
+    // Round 1: partner trails to draw (see drawTrails)
+    setTrails(list) {
+      trails = list || []
     },
 
     // Gradual speed-up while a direction is held (true/false)

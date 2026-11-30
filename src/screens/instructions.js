@@ -11,6 +11,7 @@ export function mountInstructions(container, onReady) {
       <p class="screen-body">
         You won't be able to see them.<br>
         Try to find them anyway.<br>
+        After a while, you may sense them.<br>
         You'll know when you bump into each other.
       </p>
       <p class="screen-body">
