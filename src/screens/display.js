@@ -112,14 +112,12 @@ function mountDisplay(container) {
         <p class="display-line"></p>
         <p class="display-live"></p>
         <p class="display-body">Scan with your phone.</p>
-        <p class="display-url"></p>
         ${isLocal ? `<p class="display-url">This is a local test address. Phones can't open it. Use the live site for phones.</p>` : ''}
       </div>
       <div class="display-qr">${mazeQrSvg(url)}</div>
     </div>
   `
   container.querySelector('.display-title').textContent = TITLE
-  container.querySelector('.display-url').textContent = url.replace(/^https?:\/\//, '')
 
   // Turn the line over every ROTATE_SECONDS — instantly, no fade
   // (?rotate=2 speeds this up for testing)
