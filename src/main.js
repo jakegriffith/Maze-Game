@@ -471,7 +471,7 @@ async function runMultiplayer() {
       mountBattle(screen('group'), stage, myTeam, mates, opponents, onReady)
       showScreen('group')
     } else if (stage === 1) {
-      mountInstructions(screen('instructions'), onReady)
+      mountInstructions(screen('instructions'), S.name, onReady)
       showScreen('instructions')
     } else if (stage === 2) {
       mountRound2(screen('round2'), names[0], onReady)

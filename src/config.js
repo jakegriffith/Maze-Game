@@ -1,7 +1,7 @@
 export const config = {
   // Must match version.txt (both bumped on every push). The dashboard compares
   // them to tell you when it's running an old copy and needs a hard reload.
-  version: '2026-11-30.6',
+  version: '2026-11-30.7',
 
   // Maze
   gridSize: 12,        // cells per side in solo mode (multiplayer: see mazeSizes)
@@ -20,7 +20,7 @@ export const config = {
 
   // Round 1: after a while you start to sense your partner — a short thin
   // trail of where they just were (their ball stays invisible)
-  trailDelaySeconds: 30,   // from the start of Round 1 until trails appear
+  trailDelaySeconds: 10,   // from the start of Round 1 until trails appear
   trailLagSeconds: 1.5,    // the trail's newest point is where they were this long ago
   trailLengthSeconds: 2.5, // …and it reaches back this much further
 

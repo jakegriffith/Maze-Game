@@ -4,7 +4,7 @@ A phone game about belonging, made for a digital storytelling class. It moves fr
 
 People in the same room scan a QR code on a shared screen. Each gets a maze on their own phone and rolls a small ball through it.
 
-- **Round 1 (2 people):** Find your partner. You don't know who they are, you can't see them, and you can't talk. At first you drift alone; after 30 seconds you begin to sense them: a faint trail of where they just were.
+- **Round 1 (2 people):** Find your partner. You don't know who they are, you can't see them, and you can't talk. At first you drift alone; after 10 seconds you begin to sense them: a faint trail of where they just were.
 - **Round 2 (same 2):** You learn their name and may call out loud (but not look at each other's screens).
 - **Then the pair chooses a color together** for their balls.
 - **Round 3 (4):** Your pair joins another pair. You can always see your original partner; the new pair appears only once you've bumped into them. Touching someone **links** you; the round ends when everyone is linked into one group, like a chain of hands.
@@ -44,8 +44,8 @@ The maze QR keeps the three big corner squares and the small alignment square so
 2. **"Hello Players!"** *"Welcome to the game of life. Try your best to find one other person in the maze."* A welcome screen with a Continue button, shown once, right after scanning (not again after "Begin again"). Then **"What should we call you?"**, with a smaller line under it: *"Someone will call out for you by this name."* The player types a name. From this first tap on, the phone's screen stays on (see **Screen stays on** below).
 3. **"Waiting for the game to begin."** Every waiting screen also says, in small type, *"Keep this screen open."* Nobody is paired until you press **Start** backstage. Anyone who arrives after Start sees **"Waiting to be let in."** until you let them in.
 4. **"Waiting for someone."** They're paired with the next person let in (with an odd number, one person waits here).
-5. **"Round 1."** Someone else is in this maze, starting from the far corner. You won't be able to see them, so try to find them anyway. *After a while, you may sense them.* You'll know when you bump into each other. Both tap Begin.
-6. **The maze.** A cross-shaped direction pad sits underneath. Hold a direction to roll; let go to coast to a stop. Pressing between two arms moves diagonally. For the first 30 seconds you're alone. After that, whenever your partner moves you see a short thin black line where they *just were*, never the partner themselves. It starts 1.5 seconds behind them, reaches back about 2.5 seconds, and thins away at its old end. When they stop, it catches up and disappears, so it only ever shows movement.
+5. **You, as a little dot.** A single black dot on the off-white screen, with your name under it, and: *"Hey Jake, right now you're just this little dot. We're about to pick you up and put you in this big maze. There are other people in the maze, so you don't need to be afraid. But you won't be able to see them for a little bit. Just roll around and see if you can find a friend."* Both tap **"Let's find a friend"** and are dropped into the maze, starting in opposite corners.
+6. **The maze.** A cross-shaped direction pad sits underneath. Hold a direction to roll; let go to coast to a stop. Pressing between two arms moves diagonally. For the first 10 seconds you're alone. After that, whenever your partner moves you see a short thin black line where they *just were*, never the partner themselves. It starts 1.5 seconds behind them, reaches back about 2.5 seconds, and thins away at its old end. When they stop, it catches up and disappears, so it only ever shows movement.
 7. **"You found someone."** Continue.
 8. **"Their name is Sam."** Round 2 instructions: you may call out to each other, but don't look at each other's screens. Ready → **"Waiting for Sam."**
 9. **Round 2**, then **"You found Sam."** *"Now go and find Sam in the room. Sit next to them."* Continue.
@@ -85,6 +85,7 @@ Someone who has just changed team can't be changed again for `conversionImmunity
 All wording lives in `src/screens/` and `src/main.js` and can be changed freely. Lines you're most likely to change are constants at the top of their file:
 - `WELCOME_TITLE`, `WELCOME_BODY` in `src/screens/entry.js` (the welcome screen right after scanning)
 - `NAME_HINT` in `src/screens/entry.js` (under "What should we call you?")
+- `INTRO_TEXT`, `INTRO_BUTTON` in `src/screens/instructions.js` (the "little dot" screen before the first maze)
 - `COLOUR_TITLE`, `COLOUR_BODY` in `src/screens/colour.js` (choosing a color together)
 - `QUESTION_TITLE`, `QUESTION_TEXT`, `QUESTION_DONE`, `WAIT_FOR_GROUP` in `src/screens/question.js` (the group question)
 - `FIND_PARTNER` in `src/screens/round2.js` and `FIND_GROUP` in `src/screens/group.js` (the "go and find them in the room" lines)
@@ -101,7 +102,7 @@ Every tunable number is in `src/config.js`:
 - `finalGrid` (35), `finalViewCells` (9), `finalHoleRadius` (0.4), `finalWriteHz` (8): the big maze's size, how much of it a phone shows, how close to the center counts as out, and how often phones update the projector
 - `battleEnabled` (false): switch the old battle (and finale) back on
 - `showPeacefulInFinale` (true): include peaceful groups in the finale
-- `trailDelaySeconds` (30), `trailLagSeconds` (1.5), `trailLengthSeconds` (2.5): the Round 1 trail: when it starts, how far behind the partner it runs, and how long it is
+- `trailDelaySeconds` (10), `trailLagSeconds` (1.5), `trailLengthSeconds` (2.5): the Round 1 trail: when it starts, how far behind the partner it runs, and how long it is
 - `accelSeconds` (1.0): how long holding a direction takes to reach top speed in the battle
 - `accelerateAllRounds` (false): set to true to make Rounds 1–3 speed up gradually too
 - `allyRadius` (3), `tieMargin` (0.5), `bounceCells` (1.5), `conversionImmunitySeconds` (1.0): the battle rules above
@@ -305,7 +306,7 @@ src/
   - Bringing everyone onto one team showed "Everyone is Blue." on all 8 phones, each with the right "You started on …".
 - A player leaving mid-round (the rest carry on), and the 60-second carry-on when no group arrives
 - New ending (pair color, Round 3 partner, the question, the big maze): tested end to end with 8 simulated phones, the dashboard and the projector page against the real Firebase. A color tapped on one phone showed as chosen on the partner's phone, and both Ready taps led to a merge. In Round 3 every phone showed only its original partner (solid, in the pair color) until it touched someone from the other pair, who then appeared as a ring. After 3 of 4 tapped "We're done discussing." they waited; the 4th tap sent the whole group to "Waiting for the big maze." Open the big maze moved them in and switched the projector; a group finishing later went straight in. All 8 were in one 35×35 maze in their 4 pair colors; the phone view was 9 cells across and the ball never crossed a wall; three players walked to the hole and saw "You made your way out." (dashboard: "5 in, 3 out."). Reset brought every phone back to the gate and the projector back to the QR code. All the new screens fit iPhone 14 and iPhone SE sizes.
-- Round 1 trail: tested with two phones (separate browser profiles) against the real Firebase. Nothing appeared for the first 30 seconds while the partner moved. After that, a trail about 7 cells long appeared, its newest end about 4 cells behind the partner, thinning toward its old end. When the partner stopped, it caught up and was gone within about 4 seconds.
+- Round 1 trail: tested with two phones (separate browser profiles) against the real Firebase. Nothing appeared for the first 30 seconds (the delay at the time; it's now 10) while the partner moved. After that, a trail about 7 cells long appeared, its newest end about 4 cells behind the partner, thinning toward its old end. When the partner stopped, it caught up and was gone within about 4 seconds.
 - Finale: a real game recorded from two phones (a pair that ended peacefully: about 4 points a second per player, "Found each other."), plus sample battles written in exactly the phones' format (several team changes, one ended from backstage as "Mostly Red."). Checked at 1, 2, 3, 4 and 5 games on a 1440×900 screen: tiles fit (1, 2, 3, 2 and 3 columns), every team-change ring sits where a path turns from one colour to the other, new games appear while it's showing, Hide brings back the QR code, and Reset clears it all. **Not tested end to end:** a live 8-phone battle being recorded (Firebase was refusing new test accounts at the time). That code works the same way as the peaceful recording, and it can't stop the game if something goes wrong.
 - Screen-on (wake lock): asked for after the first tap, asked again when the page comes back into view, and no errors on a browser without it.
 - Phone screens checked at iPhone 14 and iPhone SE sizes: name screen with its hint, Round 1 brief, battle rules and a waiting screen all fit.
