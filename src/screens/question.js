@@ -1,0 +1,23 @@
+// After Round 3: the group talks about a question, then each taps done.
+
+const QUESTION_TITLE = 'Talk together.'
+const QUESTION_TEXT  = 'What is something you are searching for in your own life right now? Does it feel like a maze to you?'
+const QUESTION_DONE  = 'We’re done discussing.'
+
+// Shown after you tap, until everyone in your group has tapped
+export const WAIT_FOR_GROUP = 'Waiting for your group.'
+
+export function mountQuestion(container, onDone) {
+  container.innerHTML = `
+    <div class="screen-inner">
+      <p class="screen-label"></p>
+      <p class="screen-body question-text"></p>
+      <button></button>
+    </div>
+  `
+  container.querySelector('.screen-label').textContent = QUESTION_TITLE
+  container.querySelector('.question-text').textContent = QUESTION_TEXT
+  const btn = container.querySelector('button')
+  btn.textContent = QUESTION_DONE
+  btn.addEventListener('click', onDone, { once: true })
+}

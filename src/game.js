@@ -25,7 +25,9 @@ export function teamCell(team, index, teamSize, grid) {
 }
 
 // role: 'solo' | [col, row] start cell (multiplayer)
-export function createGame(mazeCanvas, onWin, role = 'solo') {
+// opts.view: show only this many cells across, following the ball (big maze)
+// opts.hole: draw the hole in the centre cell (big maze)
+export function createGame(mazeCanvas, onWin, role = 'solo', opts = {}) {
   const ctx = mazeCanvas.getContext('2d')
 
   let maze = null
@@ -89,7 +91,17 @@ export function createGame(mazeCanvas, onWin, role = 'solo') {
 
   function layout() {
     const size = mazeCanvas.width  // square canvas
-    cellSize = size / cols
+    cellSize = size / (opts.view || cols)
+  }
+
+  // Zoomed view: the top-left corner of what's shown, keeping the ball in
+  // the middle but not scrolling past the maze's edges
+  function camera() {
+    if (!opts.view) return [0, 0]
+    const size = mazeCanvas.width
+    const span = cols * cellSize
+    const clamp = (v) => Math.max(0, Math.min(span - size, v))
+    return [clamp(ballX - size / 2), clamp(ballY - size / 2)]
   }
 
   // ── Collision helpers ──────────────────────────────────────────────
@@ -241,6 +253,10 @@ export function createGame(mazeCanvas, onWin, role = 'solo') {
     ctx.fillStyle = config.bg
     ctx.fillRect(0, 0, size, size)
 
+    const [camX, camY] = camera()
+    ctx.save()
+    ctx.translate(-camX, -camY)
+
     // Fog of war clip
     const vis = config.visibleRadius
     if (vis > 0) {
@@ -250,13 +266,24 @@ export function createGame(mazeCanvas, onWin, role = 'solo') {
       ctx.clip()
     }
 
-    drawMaze()
+    drawMaze(camX, camY)
     if (role === 'solo') drawGoal()
     else { drawTrails(); drawOthers() }
+    if (opts.hole) drawHole()
 
     if (vis > 0) ctx.restore()
 
     drawBall()
+    ctx.restore()
+  }
+
+  // Big maze: a solid black disc in the centre cell
+  function drawHole() {
+    const c = Math.floor(cols / 2) + 0.5
+    ctx.beginPath()
+    ctx.arc(c * cellSize, c * cellSize, config.finalHoleRadius * cellSize, 0, Math.PI * 2)
+    ctx.fillStyle = config.ink
+    ctx.fill()
   }
 
   // Thin black line, thinning to nothing toward its oldest end
@@ -323,13 +350,19 @@ export function createGame(mazeCanvas, onWin, role = 'solo') {
     }
   }
 
-  function drawMaze() {
+  // (camX, camY: only the cells in view are drawn)
+  function drawMaze(camX = 0, camY = 0) {
     ctx.strokeStyle = config.ink
     ctx.lineWidth = config.wallThickness
     ctx.lineCap = 'square'
 
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
+    const size = mazeCanvas.width
+    const r0 = Math.max(0, Math.floor(camY / cellSize) - 1)
+    const r1 = Math.min(rows, Math.ceil((camY + size) / cellSize) + 1)
+    const c0 = Math.max(0, Math.floor(camX / cellSize) - 1)
+    const c1 = Math.min(cols, Math.ceil((camX + size) / cellSize) + 1)
+    for (let r = r0; r < r1; r++) {
+      for (let c = c0; c < c1; c++) {
         const x = c * cellSize
         const y = r * cellSize
         const walls = maze[r][c].walls
@@ -497,6 +530,9 @@ export function createGame(mazeCanvas, onWin, role = 'solo') {
     get cellSize() { return cellSize },
 
     get grid() { return cols },
+
+    // Testing aid: what's being drawn for other players
+    get scene() { return scene },
 
     // Testing aid: the maze cells ([row][col].walls = [top, right, bottom, left])
     get maze() { return maze },

@@ -8,7 +8,7 @@ import { db } from './firebase.js'
 import { config, gridFor } from './config.js'
 import {
   newPlayer, presentPlayers, createRoom, leaveQueue, advanceStage,
-  endPeacefully, writeFound, battlePlayer
+  endPeacefully, writeFound, battlePlayer, carryPlayer
 } from './multiplayer.js'
 
 const roomRef   = (id)  => ref(db, `rooms/${id}`)
@@ -40,7 +40,23 @@ export function letIn(uid) {
   return runTransaction(personRef(uid), (p) => (p ? { ...p, let: true } : undefined))
 }
 
+// The big maze: everyone in one maze, shown on the laptop page. Opening it
+// again after closing reuses the same maze.
+export async function openFinal() {
+  const cur = (await get(ref(db, 'lobby/session/final'))).val()
+  if (cur?.roomId) return update(ref(db, 'lobby/session/final'), { open: true })
+  const id = push(ref(db, 'rooms')).key
+  await set(ref(db, 'lobby/session/final'), {
+    open: true, roomId: id, seed: id, grid: config.finalGrid, at: serverTimestamp(),
+  })
+}
+
+export function closeFinal() {
+  return update(ref(db, 'lobby/session/final'), { open: false })
+}
+
 // Clear every room and queue; phones go back to the gate.
+// (roomIds should include the big maze's room)
 export async function resetSession(roomIds) {
   const changes = {
     'lobby/waiting': null,
@@ -53,6 +69,11 @@ export async function resetSession(roomIds) {
   }
   for (const id of roomIds) changes[`rooms/${id}`] = null
   await update(ref(db), changes)
+  // Clear the rooms once more a moment later: positions that phones sent
+  // just before they heard about the reset can land after the first pass
+  const again = {}
+  for (const id of roomIds) again[`rooms/${id}`] = null
+  setTimeout(() => update(ref(db), again).catch(console.error), 3000)
 }
 
 // ── Pairing and moving people ─────────────────────────────────────────
@@ -131,7 +152,7 @@ export async function mergeNow(idA, idB) {
 
   const newId = push(ref(db, 'rooms')).key
   const players = {}
-  everyone.forEach(([uid, p], i) => { players[uid] = newPlayer(p.name, i) })
+  everyone.forEach(([uid, p], i) => { players[uid] = carryPlayer(p, i) })
 
   await takeOutOfQueues(idA)
   await takeOutOfQueues(idB)

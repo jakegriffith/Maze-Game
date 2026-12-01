@@ -20,6 +20,9 @@ const S = {
   confirmUntil: 0,     // Reset asks for a second click until then
   note: '',            // last action's result
   finale: { games: 0, done: 0 },  // recorded games (for the finale)
+  bigMaze: { in: 0, out: 0 },     // players in the big maze / reached the hole
+  bigMazeId: null,
+  bigMazeUnsub: null,
   pressing: false,     // mouse button held down (hold off redrawing)
 }
 
@@ -41,6 +44,7 @@ async function start() {
     onValue(ref(db, `lobby/${part}`), (snap) => {
       S.lobby[part] = snap.val()
       if (part === 'rooms') watchRooms(Object.keys(S.lobby.rooms || {}))
+      if (part === 'session') watchBigMaze(S.lobby.session?.final?.roomId || null)
     })
   }
   onValue(ref(db, 'lobby/finale'), (snap) => {
@@ -56,6 +60,25 @@ async function start() {
   root.addEventListener('change', onTick)
   render()
   setInterval(render, config.backstageRefreshSeconds * 1000)
+}
+
+// The big maze: count who's in and who has reached the hole
+function watchBigMaze(id) {
+  if (id === S.bigMazeId) return
+  if (S.bigMazeUnsub) { S.bigMazeUnsub(); S.bigMazeUnsub = null }
+  S.bigMazeId = id
+  S.bigMaze = { in: 0, out: 0 }
+  if (!id) return
+  S.bigMazeUnsub = onValue(ref(db, `rooms/${id}/players`), (snap) => {
+    let inside = 0, out = 0
+    snap.forEach((p) => {
+      const v = p.val()
+      if (!v || !v.name) return
+      if (v.done) out++
+      else if (!v.gone) inside++
+    })
+    S.bigMaze = { in: inside, out }
+  })
 }
 
 // One listener per room in the index (the rules allow reading a room,
@@ -178,6 +201,10 @@ function render() {
   const sessionText = ses?.open
     ? `Open since ${ses.startedAt ? timeOfDay(ses.startedAt) : '…'}.`
     : 'Not started. People who scan wait at the gate.'
+  const fin = ses?.final
+  const bigMazeText = fin?.roomId
+    ? `Big maze ${fin.open ? 'open' : 'closed'}: ${S.bigMaze.in} in, ${S.bigMaze.out} out.`
+    : 'Big maze not opened yet.'
   const finaleText = `Finale: ${S.finale.done} game${S.finale.done === 1 ? '' : 's'} recorded` +
     (S.finale.games > S.finale.done ? `, ${S.finale.games - S.finale.done} still playing` : '') +
     (ses?.showFinale ? '. Showing on the laptop page.' : '.')
@@ -227,6 +254,10 @@ function render() {
       const ready = ids.filter(u => present[u].ready === room.stage).length
       status =
         room.ended === 'peace'           ? 'Ended (no other team came)' :
+        room.found?.[room.stage] && room.stage === 2 && ids.some(u => !present[u].colourReady)
+                                         ? `Choosing a color (${ids.filter(u => present[u].colourReady).length}/${ids.length} ready)` :
+        room.found?.[room.stage] && room.stage === config.lastLinkRound && !config.battleEnabled
+                                         ? `Talking (${ids.filter(u => present[u].discussed).length}/${ids.length} done)` :
         room.found?.[room.stage]         ? (S.lobby.groups?.[id] ? 'Found · waiting to merge' :
                                             S.lobby.battles?.[id] ? 'Found · waiting for a team' : 'Found') :
         ready < ids.length               ? `Getting ready (${ready}/${ids.length})` :
@@ -250,9 +281,12 @@ function render() {
   root.innerHTML = `
     <header>
       <h1>Backstage</h1>
-      <p class="session">${esc(sessionText)}<br>${esc(finaleText)}</p>
+      <p class="session">${esc(sessionText)}<br>${esc(config.battleEnabled ? finaleText : bigMazeText)}</p>
       ${ses?.open ? '' : '<button class="big" data-act="start">Start</button>'}
-      ${ses?.showFinale
+      ${fin?.open
+        ? '<button class="big" data-act="closefinal">Close the big maze</button>'
+        : '<button class="big" data-act="openfinal">Open the big maze</button>'}
+      ${!config.battleEnabled ? '' : ses?.showFinale
         ? '<button class="big" data-act="hidefinale">Hide finale</button>'
         : '<button class="big" data-act="showfinale">Show finale</button>'}
       <button class="big" data-act="reset">${confirming ? 'Confirm reset' : 'Reset session'}</button>
@@ -261,10 +295,12 @@ function render() {
     <div class="toolbar">
       <button data-act="pair"   ${sel.canPair ? '' : 'disabled'}>Pair now</button>
       <button data-act="merge"  ${sel.canMerge ? '' : 'disabled'}>Merge now</button>
-      <button data-act="battle" ${sel.canBattle ? '' : 'disabled'}>Battle now</button>
+      ${config.battleEnabled ? `<button data-act="battle" ${sel.canBattle ? '' : 'disabled'}>Battle now</button>` : ''}
       <button data-act="move"   ${sel.canMove ? '' : 'disabled'}>Move here</button>
       <span class="hint">${picked.length ? `Selected: ${esc(picked.join(', '))}` :
-        'Tick two people to pair them, two pairs to merge, two groups to battle, or someone alone and a room to move them.'}</span>
+        (config.battleEnabled
+          ? 'Tick two people to pair them, two pairs to merge, two groups to battle, or someone alone and a room to move them.'
+          : 'Tick two people to pair them, two pairs to merge, or someone alone and a room to move them.')}</span>
     </div>
     <p class="note">${esc(S.note)}</p>
 
@@ -328,12 +364,14 @@ async function onClick(e) {
 
   switch (act) {
     case 'start':  return run('Start', admin.startSession)
+    case 'openfinal':  return run('Open the big maze', admin.openFinal)
+    case 'closefinal': return run('Close the big maze', admin.closeFinal)
     case 'showfinale': return run('Show finale', () => admin.showFinale(true))
     case 'hidefinale': return run('Hide finale', () => admin.showFinale(false))
     case 'reset':
       if (Date.now() < S.confirmUntil) {
         S.confirmUntil = 0
-        return run('Reset', () => admin.resetSession(Object.keys(S.lobby.rooms || {})))
+        return run('Reset', () => admin.resetSession([...Object.keys(S.lobby.rooms || {}), ...(session()?.final?.roomId ? [session().final.roomId] : [])]))
       }
       S.confirmUntil = Date.now() + config.confirmSeconds * 1000
       return render()

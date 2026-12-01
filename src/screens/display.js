@@ -153,6 +153,21 @@ async function watchLive(el) {
     onValue(ref(db, 'lobby/people'), (snap) => { people = snap.val(); count() })
 
     onValue(ref(db, 'lobby/session/showFinale'), (snap) => { finale.show = !!snap.val(); drawFinale() })
+
+    // The big maze: when backstage opens it, show everyone in it
+    let unsubPlayers = null
+    onValue(ref(db, 'lobby/session/final'), (snap) => {
+      const f = snap.val()
+      if (f?.roomId !== big.final?.roomId) {
+        if (unsubPlayers) { unsubPlayers(); unsubPlayers = null }
+        big.players = {}
+        if (f?.roomId) {
+          unsubPlayers = onValue(ref(db, `rooms/${f.roomId}/players`), (s) => { big.players = s.val() || {}; drawBigSoon() })
+        }
+      }
+      big.final = f
+      drawFinale()
+    })
     onValue(ref(db, 'lobby/finale'), (snap) => { finale.games = snap.val() || {}; drawFinale() })
   } catch (err) {
     console.error(err)
@@ -171,6 +186,17 @@ const display = document.getElementById('display')
 const finaleEl = document.getElementById('finale')
 
 function drawFinale() {
+  // The big maze takes over the whole screen while it's open
+  const bigOpen = !!big.final?.open
+  bigCanvas.style.display = bigOpen ? '' : 'none'
+  if (bigOpen) {
+    bg.paused = true
+    if (bgCanvas) bgCanvas.style.display = 'none'
+    display.style.display = 'none'
+    finaleEl.style.display = 'none'
+    drawBigSoon()
+    return
+  }
   bg.paused = finale.show
   if (bgCanvas) bgCanvas.style.display = finale.show ? 'none' : ''
   try { drawFinaleTiles() } catch (err) {
@@ -285,6 +311,101 @@ function gameSvg(g, size) {
 }
 
 window.addEventListener('resize', drawFinale)
+
+// ── The big maze ──────────────────────────────────────────────────────
+//
+// Everyone in one huge maze, opened from backstage. Thin walls, the hole in
+// the centre, and every connected player's dot in their pair colour;
+// anyone who has reached the hole is drawn in it.
+
+const big = { final: null, players: {}, wallsKey: '', pending: false }
+const bigCanvas = document.getElementById('final-view')
+const bigWalls = document.createElement('canvas')
+
+function drawBigSoon() {
+  if (big.pending) return
+  big.pending = true
+  requestAnimationFrame(() => {
+    big.pending = false
+    try { drawBig() } catch (err) { console.error(err) }
+  })
+}
+
+function drawBig() {
+  const f = big.final
+  if (!f?.open || !f.seed || !f.grid) return
+  const W = window.innerWidth
+  const H = window.innerHeight
+  const dpr = window.devicePixelRatio || 1
+  const n = f.grid
+  const side = Math.floor(Math.min(W, H) * 0.94)
+  const cell = side / n
+  const ox = Math.round((W - side) / 2)
+  const oy = Math.round((H - side) / 2)
+
+  // Walls, drawn once per maze and screen size
+  const key = `${f.seed}|${W}x${H}|${dpr}`
+  if (big.wallsKey !== key) {
+    big.wallsKey = key
+    for (const c of [bigCanvas, bigWalls]) { c.width = W * dpr; c.height = H * dpr }
+    bigCanvas.style.width = W + 'px'
+    bigCanvas.style.height = H + 'px'
+    const maze = generateMaze(f.seed, n, n)
+    const w = bigWalls.getContext('2d')
+    w.setTransform(dpr, 0, 0, dpr, 0, 0)
+    w.fillStyle = config.bg
+    w.fillRect(0, 0, W, H)
+    w.strokeStyle = config.ink
+    w.lineWidth = 1
+    w.lineCap = 'square'
+    w.beginPath()
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        const [top, right, bottom, left] = maze[r][c].walls
+        const x0 = ox + c * cell, y0 = oy + r * cell, x1 = x0 + cell, y1 = y0 + cell
+        if (top) { w.moveTo(x0, y0); w.lineTo(x1, y0) }
+        if (left) { w.moveTo(x0, y0); w.lineTo(x0, y1) }
+        if (c === n - 1 && right) { w.moveTo(x1, y0); w.lineTo(x1, y1) }
+        if (r === n - 1 && bottom) { w.moveTo(x0, y1); w.lineTo(x1, y1) }
+      }
+    }
+    w.stroke()
+    // The hole
+    const hc = Math.floor(n / 2) + 0.5
+    w.beginPath()
+    w.arc(ox + hc * cell, oy + hc * cell, config.finalHoleRadius * cell, 0, Math.PI * 2)
+    w.fillStyle = config.ink
+    w.fill()
+  }
+
+  const ctx = bigCanvas.getContext('2d')
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.drawImage(bigWalls, 0, 0)
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+
+  const hc = Math.floor(n / 2) + 0.5
+  const out = []
+  for (const p of Object.values(big.players)) {
+    if (!p || !p.name) continue
+    if (p.done) { out.push(p); continue }
+    if (p.gone) continue
+    ctx.beginPath()
+    ctx.arc(ox + p.x * cell, oy + p.y * cell, Math.max(2, cell * 0.3), 0, Math.PI * 2)
+    ctx.fillStyle = p.colour || config.ink
+    ctx.fill()
+  }
+  // Those who made it out: small dots gathered in a ring inside the hole
+  out.forEach((p, i) => {
+    const a = (i / Math.max(1, out.length)) * Math.PI * 2
+    const rr = out.length > 1 ? config.finalHoleRadius * 0.55 * cell : 0
+    ctx.beginPath()
+    ctx.arc(ox + hc * cell + Math.cos(a) * rr, oy + hc * cell + Math.sin(a) * rr, Math.max(1.5, cell * 0.12), 0, Math.PI * 2)
+    ctx.fillStyle = p.colour && p.colour !== config.ink ? p.colour : config.bg
+    ctx.fill()
+  })
+}
+
+window.addEventListener('resize', () => { big.wallsKey = ''; if (big.final?.open) drawBigSoon() })
 
 // ── Background maze ───────────────────────────────────────────────────
 //

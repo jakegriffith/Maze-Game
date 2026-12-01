@@ -93,6 +93,26 @@
       letter-spacing: 0.01em;
     }
 
+    /* Pair colour choice: a row of round swatches; the chosen one gets a thin ring */
+    .swatches {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+    .screen-inner .swatch {
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      outline: 1px solid transparent;
+      outline-offset: 5px;
+    }
+    .screen-inner .swatch.chosen { outline-color: #111; }
+    .screen-inner .swatch:active { background: inherit; }
+    .screen-inner button:disabled { border-color: #bbb; color: #bbb; }
+
     /* Small line under a heading ("Keep this screen open.") */
     .screen-note {
       font-size: 1rem;

@@ -228,7 +228,7 @@ export async function createMergedRoom(myRoomId, myRoom, partnerRoomId, partnerS
 
   const newId = push(ref(db, 'rooms')).key
   const players = {}
-  everyone.forEach(([uid, p], i) => { players[uid] = newPlayer(p.name, i) })
+  everyone.forEach(([uid, p], i) => { players[uid] = carryPlayer(p, i) })
 
   await createRoom(newId, {
     stage: Math.max(myRoom.stage || 0, partnerStage || 0) + 1,
@@ -264,6 +264,15 @@ export async function createBattleRoom(myRoomId, myRoom, partnerRoomId) {
   await update(roomRef(myRoomId), { next: newId })
   if (partnerRoom) await update(roomRef(partnerRoomId), { next: newId })
   return newId
+}
+
+// A player moving into a merged group keeps their pair colour and pair
+export function carryPlayer(p, slot) {
+  return {
+    ...newPlayer(p.name, slot),
+    ...(p.colour ? { colour: p.colour } : {}),
+    ...(p.pair ? { pair: p.pair } : {}),
+  }
 }
 
 // A player in the battle room. startTeam never changes; team does.
@@ -443,4 +452,48 @@ export function writePathChunk(gameId, uid, index, numbers) {
 
 export function writeSwitches(gameId, uid, numbers) {
   return set(finaleRef(gameId, `/players/${uid}/switches`), numbers)
+}
+
+// ── Pair colour, the group question ───────────────────────────────────
+//
+// rooms/{roomId}/colour              the colour the pair is choosing (either can tap)
+// rooms/{roomId}/players/{uid}       colour, pair (the pair's room id), colourReady,
+//                                    discussed (after "We're done discussing.")
+
+export function writeRoomColour(roomId, colour) {
+  return set(ref(db, `rooms/${roomId}/colour`), colour)
+}
+
+export function writeColourReady(roomId, uid, colour) {
+  return update(playerRef(roomId, uid), { colour, pair: roomId, colourReady: true })
+}
+
+export function writeDiscussed(roomId, uid) {
+  return set(ref(db, `rooms/${roomId}/players/${uid}/discussed`), true)
+}
+
+// ── The big maze ──────────────────────────────────────────────────────
+//
+// /lobby/session/final               { open, roomId, seed, grid, at } (backstage)
+// /rooms/{finalRoomId}/players/{uid} name, colour, x, y, done, gone
+//
+// Each phone writes only its own record; only the projector reads them all.
+
+export async function joinFinal(roomId, uid, name, colour, x, y) {
+  const r = ref(db, `rooms/${roomId}/players/${uid}`)
+  await onDisconnect(r).update({ gone: serverTimestamp() })
+  await set(r, { name, colour: colour || null, x, y, done: false })
+}
+
+export function writeFinalPosition(roomId, uid, x, y) {
+  update(ref(db, `rooms/${roomId}/players/${uid}`), { x, y, gone: null })
+}
+
+// Reset: stop "mark me gone" for the big maze (its room is being cleared)
+export function leaveFinal(roomId, uid) {
+  return onDisconnect(ref(db, `rooms/${roomId}/players/${uid}`)).cancel()
+}
+
+export function writeFinalDone(roomId, uid) {
+  return update(ref(db, `rooms/${roomId}/players/${uid}`), { done: true, doneAt: serverTimestamp(), gone: null })
 }

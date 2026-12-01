@@ -34,6 +34,12 @@
       z-index: 0;
       display: block;
     }
+    #final-view {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      display: block;
+    }
     #display, #finale {
       position: relative;
       z-index: 1;
@@ -125,6 +131,7 @@
 </head>
 <body>
   <canvas id="maze-bg"></canvas>
+  <canvas id="final-view" style="display:none"></canvas>
   <div id="display"></div>
   <div id="finale" style="display:none"></div>
   <script type="module" src="src/screens/display.js"></script>

@@ -101,6 +101,9 @@ async function runMultiplayer() {
   const { mountGroup }        = await import('./screens/group.js')
   const { mountBattle, ENDING_ALL, ENDING_MOSTLY, ENDING_EVEN, ENDING_STARTED } = await import('./screens/battle.js')
   const { mountMessage }      = await import('./screens/message.js')
+  const { mountColour }       = await import('./screens/colour.js')
+  const { mountQuestion, WAIT_FOR_GROUP } = await import('./screens/question.js')
+  const { mountFinalIntro, FINAL_WAIT, END_TITLE, END_BODY } = await import('./screens/final.js')
 
   const screen = (id) => document.getElementById(`screen-${id}`)
 
@@ -158,6 +161,9 @@ async function runMultiplayer() {
     noticeTimer: null,
     notice: null,        // battle: the line shown above the pad, if any
     trail: null,         // Round 1: { start, pts: { uid: [{ t, x, y }] } } (see partnerTrails)
+    colourUI: null,      // the colour screen (to show the partner's pick)
+    colour: null,        // my pair's colour, once chosen
+    final: null,         // the big maze: { roomId, grid, lastWrite }
     rec: null,           // finale recording of this round (battle, or Round 3 in case it ends peacefully)
     battlePlayers: {},   // battle: latest player records
     session: null,       // /lobby/session (backstage start gate)
@@ -219,11 +225,13 @@ async function runMultiplayer() {
     if (S.epoch === undefined) S.epoch = epoch
     else if (epoch !== S.epoch) { S.epoch = epoch; onReset(); return }
     if (S.phase === 'gate') showGate()
+    if (S.phase === 'final-wait' && session?.final?.open) finalIntro()
   }
 
   // Backstage pressed Reset: drop everything, wait at the gate again
   function onReset() {
     S.gen++
+    if (S.finalRoomId) { mp.leaveFinal(S.finalRoomId, S.uid).catch(console.error); S.finalRoomId = null }
     if (['entry', 'signing-in'].includes(S.phase)) return
     if (S.lobby) { const l = S.lobby; S.lobby = null; l.cancel().catch(console.error) }
     if (input) input.setDisabled(null)
@@ -339,6 +347,7 @@ async function runMultiplayer() {
 
   function leaveCurrentRoom() {
     stopLoop()
+    S.final = null
     S.mergeTimers.forEach(clearTimeout)
     S.mergeTimers = []
     S.mergeKey = null
@@ -361,7 +370,7 @@ async function runMultiplayer() {
 
     // This group has merged into a bigger one (or backstage moved it on)
     if (room.next) {
-      if (['merge-wait', 'joining', 'playing', 'intro', 'ready-wait'].includes(S.phase)) switchRoom(room.next)
+      if (['merge-wait', 'joining', 'playing', 'intro', 'ready-wait', 'colour', 'colour-wait'].includes(S.phase)) switchRoom(room.next)
       return  // anyone still reading "You found…" follows when they tap Continue
     }
 
@@ -377,6 +386,11 @@ async function runMultiplayer() {
     S.mySlot = players[S.uid].slot
 
     const ids = Object.keys(players)
+
+    // Everyone who's still here has finished talking (checked before the
+    // "alone" test: the others may already have gone on to the big maze)
+    if (S.phase === 'question-wait' && ids.every(id => players[id].discussed)) return groupDone()
+
     if (ids.length < 2) return everyoneLeft()
     S.otherNames = ids.filter(id => id !== S.uid).map(id => players[id].name)
 
@@ -398,6 +412,12 @@ async function runMultiplayer() {
     // Backstage ended the round before everyone tapped Ready
     if ((S.phase === 'intro' || S.phase === 'ready-wait') && room.mode !== 'battle' && room.found?.[S.stage]) {
       return onFound()
+    }
+
+    if (S.phase === 'colour') return S.colourUI?.select(room.colour || null)
+    if (S.phase === 'colour-wait') {
+      if (ids.every(id => players[id].colourReady)) afterFound()
+      return
     }
 
     if (S.phase === 'ready-wait') {
@@ -464,20 +484,7 @@ async function runMultiplayer() {
 
   function startRound() {
     S.phase = 'playing'
-
-    if (!input) {
-      // One-time setup: direction pad + resize handling
-      sizeGameCanvases(mazeCanvas, padCanvas)
-      input = createPadInput(padCanvas)
-      window.addEventListener('resize', () => {
-        sizeGameCanvases(mazeCanvas, padCanvas)
-        if (game) game.resize()
-        input.draw()
-      })
-    }
-
-    sizeGameCanvases(mazeCanvas, padCanvas)
-    input.draw()
+    setUpPad()
 
     const players = mp.presentPlayers(S.room)
     const me = players[S.uid]
@@ -485,6 +492,7 @@ async function runMultiplayer() {
     S.battle = S.room.mode === 'battle'
     S.decided = new Set()
     S.myTeam = me.team || null
+    S.colour = me.colour || S.colour
     S.lastBounce = S.room.bounces?.[S.uid]?.id || null
     input.setDisabled(null)
     setNotice(null)
@@ -506,6 +514,23 @@ async function runMultiplayer() {
     else updateLinks(S.room, players)
   }
 
+  // Direction pad + canvas sizes (set up once, resized every time)
+  function setUpPad() {
+    if (!input) {
+      // One-time setup: direction pad + resize handling
+      sizeGameCanvases(mazeCanvas, padCanvas)
+      input = createPadInput(padCanvas)
+      window.addEventListener('resize', () => {
+        sizeGameCanvases(mazeCanvas, padCanvas)
+        if (game) game.resize()
+        input.draw()
+      })
+    }
+
+    sizeGameCanvases(mazeCanvas, padCanvas)
+    input.draw()
+  }
+
   // Positions of everyone else, who I'm linked with, and whether we're done
   function updateLinks(room, players) {
     if (!game) return
@@ -521,11 +546,22 @@ async function runMultiplayer() {
       .filter(([a, b]) => players[a] && players[b])
     const cluster = clusterOf(S.uid, links)
 
-    // Draw only my linked group: thin rings joined by thin lines
+    // Draw my original partner (always, from Round 3 on: same pair) as a
+    // solid ball in our colour, and anyone else I'm linked with as a thin
+    // ring in their colour, joined by thin lines. Everyone else stays hidden.
+    const me = players[S.uid]
+    const partner = (id) => me.pair && players[id]?.pair === me.pair
     const meOr = (id) => (id === S.uid ? 'me' : id)
+    const balls = []
+    for (const id of Object.keys(players)) {
+      if (id === S.uid) continue
+      if (partner(id)) balls.push({ id, filled: true, color: players[id].colour || config.ink })
+      else if (cluster.has(id)) balls.push({ id, filled: false, color: players[id].colour || config.ink })
+    }
     game.setScene({
-      balls: [...cluster].filter(id => id !== S.uid).map(id => ({ id, filled: false })),
+      balls,
       lines: links.filter(([a, b]) => cluster.has(a) && cluster.has(b)).map(([a, b]) => [meOr(a), meOr(b)]),
+      me: { color: me.colour || config.ink },
     })
 
     // Everyone is in my linked group → round found (any phone may announce it)
@@ -721,7 +757,7 @@ async function runMultiplayer() {
   function startRecording(me, grid) {
     S.rec = null
     const battle = S.battle
-    if (!battle && S.stage !== config.lastLinkRound) return
+    if (!battle && (S.stage !== config.lastLinkRound || !config.battleEnabled)) return
     S.rec = {
       gameId: S.roomId,
       kind: battle ? 'battle' : 'peace',
@@ -802,6 +838,7 @@ async function runMultiplayer() {
       // (guarded: a problem in the trail or the finale recording must never stop the game)
       if (S.trail) { try { game.setTrails(partnerTrails(performance.now())) } catch (err) { console.error(err); S.trail = null } }
       game.draw()
+      if (S.final) { finalTick(ts); requestAnimationFrame(frame); return }
       if (S.rec) { try { recordSample(ts) } catch (err) { console.error(err); S.rec = null } }
 
       // Share position + velocity ~12 times a second
@@ -859,6 +896,10 @@ async function runMultiplayer() {
     if (room?.next) return switchRoom(room.next)
     if (room?.ended === 'peace') return peacefulEnding()
     if (room && room.stage > S.stage) return goIntro(room.stage)
+    // After Round 2: choose a colour together (before the group grows)
+    if (S.stage === 2 && !room?.players?.[S.uid]?.colourReady) return goColour()
+    // After Round 3: talk about the question (no battle)
+    if (S.stage === config.lastLinkRound && !config.battleEnabled) return goQuestion()
     S.phase = 'merge-wait'
     mountWaiting(screen('waiting'),
       S.stage === 1 ? 'One moment.' :
@@ -866,6 +907,112 @@ async function runMultiplayer() {
                                          'Waiting for others to join you.',
       findPartner)
     showScreen('waiting')
+    if (S.room) maybeLead(S.room, mp.presentPlayers(S.room))   // look for another pair now
+  }
+
+  // ── Pair colour (after Round 2) ────────────────────────────────────
+
+  function goColour() {
+    S.phase = 'colour'
+    S.colourUI = mountColour(screen('group'), S.otherNames[0] || '', S.room?.colour || null,
+      (colour) => mp.writeRoomColour(S.roomId, colour).catch(console.error),
+      () => {
+        const colour = S.room?.colour
+        if (!colour || S.phase !== 'colour') return
+        S.phase = 'colour-wait'
+        S.colour = colour
+        // Show the waiting screen first: saving can move us on straight away
+        mountWaiting(screen('waiting'), `Waiting for ${S.otherNames[0] || 'the other person'}.`, findPartner)
+        showScreen('waiting')
+        mp.writeColourReady(S.roomId, S.uid, colour).catch(console.error)
+      })
+    showScreen('group')
+  }
+
+  // ── The question (after Round 3) ───────────────────────────────────
+
+  function goQuestion() {
+    S.phase = 'question'
+    mountQuestion(screen('group'), () => {
+      if (S.phase !== 'question') return
+      S.phase = 'question-wait'
+      // Show the waiting screen first: saving can move us on straight away
+      mountWaiting(screen('waiting'), WAIT_FOR_GROUP)
+      showScreen('waiting')
+      mp.writeDiscussed(S.roomId, S.uid).catch(console.error)
+    })
+    showScreen('group')
+  }
+
+  // Everyone has talked: leave the group and wait for (or enter) the big maze
+  function groupDone() {
+    leaveCurrentRoom()
+    if (S.session?.final?.open) return finalIntro()
+    S.phase = 'final-wait'
+    mountWaiting(screen('waiting'), FINAL_WAIT)
+    showScreen('waiting')
+  }
+
+  // ── The big maze ───────────────────────────────────────────────────
+  //
+  // Everyone in one huge maze (opened from backstage). The phone shows only
+  // its own ball, zoomed in and following it; the projector shows everyone.
+  // Find the hole in the centre.
+
+  function finalIntro() {
+    S.phase = 'final-intro'
+    mountFinalIntro(screen('instructions'), startFinal)
+    showScreen('instructions')
+  }
+
+  // A start cell on the outer edge, chosen from my uid (so it's stable)
+  function finalStart(uid, grid) {
+    let h = 0
+    for (const ch of uid) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+    const n = grid - 1
+    const i = h % (4 * n)
+    const side = Math.floor(i / n)
+    const k = i % n
+    return [[k, 0], [n, k], [n - k, n], [0, n - k]][side]
+  }
+
+  function startFinal() {
+    const f = S.session?.final
+    if (!f?.open) return groupDone()   // closed meanwhile: wait again
+    S.phase = 'final'
+    setUpPad()
+    input.setDisabled(null)
+    setNotice(null)
+    const start = finalStart(S.uid, f.grid)
+    game = createGame(mazeCanvas, () => {}, start, { view: config.finalViewCells, hole: true })
+    game.start(f.seed, f.grid)
+    game.setAccelerate(config.accelerateAllRounds)
+    game.setScene({ balls: [], me: { color: S.colour || config.ink } })
+    if (debug) window.__maze = game
+    S.final = { roomId: f.roomId, grid: f.grid, lastWrite: 0 }
+    S.finalRoomId = f.roomId
+    const { mx, my } = game.getPosition()
+    mp.joinFinal(f.roomId, S.uid, S.name, S.colour, mx, my).catch(console.error)
+    hideAllScreens()
+    startLoop()
+  }
+
+  function finalTick(ts) {
+    const f = S.final
+    const { mx, my } = game.getPosition()
+    if (ts - f.lastWrite > 1000 / config.finalWriteHz) {
+      f.lastWrite = ts
+      mp.writeFinalPosition(f.roomId, S.uid, mx, my)
+    }
+    const c = Math.floor(f.grid / 2) + 0.5
+    if (Math.hypot(mx - c, my - c) <= config.finalHoleRadius) {
+      const roomId = f.roomId
+      stopLoop()
+      S.final = null
+      S.phase = 'out'
+      mp.writeFinalDone(roomId, S.uid).catch(console.error)
+      showMessage({ label: END_TITLE, body: END_BODY })
+    }
   }
 
   // ── Endings ────────────────────────────────────────────────────────
@@ -915,6 +1062,9 @@ async function runMultiplayer() {
     const k = room.stage
     if (!room.found?.[k] || room.next) return
     if (k < 2 || k > config.lastLinkRound || room.ended) return
+    if (k === config.lastLinkRound && !config.battleEnabled) return
+    // After Round 2, grow only once the pair has chosen its colour
+    if (k === 2 && !Object.values(players).every(p => p.colourReady)) return
     const leader = Object.keys(players).sort()[0]
     if (leader !== S.uid) return
     const key = `${S.roomId}:${k}`

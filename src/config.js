@@ -38,6 +38,17 @@ export const config = {
     [12, 22],  // bigger battles (if teams ever arrive larger)
   ],
 
+  // After Round 2 each pair chooses a colour together (user-requested colours)
+  pairColours: ['#b3261e', '#1f4e9c', '#2e7d4f', '#b8860b', '#6a3d9a', '#111111'],
+
+  // The big maze at the end: everyone in one maze, find the hole in the centre
+  finalGrid: 35,         // cells per side (odd, so there's a true centre cell)
+  finalViewCells: 9,     // how many cells across a phone shows (it follows your ball)
+  finalHoleRadius: 0.4,  // reach within this many cells of the centre to get out
+  finalWriteHz: 8,       // how often each phone sends its position to the projector
+
+  battleEnabled: false,  // the old Round 4 battle (off: groups discuss, then the big maze)
+
   // Multiplayer rounds
   //   1–2: pair · 3: group of 4 (find each other)
   //   4: battle — your group of 4 vs another group, Red vs Blue
