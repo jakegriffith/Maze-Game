@@ -277,13 +277,12 @@ export function createGame(mazeCanvas, onWin, role = 'solo', opts = {}) {
     ctx.restore()
   }
 
-  // Big maze: a solid black disc in the centre cell
+  // Big maze: a solid black square in the centre cell
   function drawHole() {
     const c = Math.floor(cols / 2) + 0.5
-    ctx.beginPath()
-    ctx.arc(c * cellSize, c * cellSize, config.finalHoleRadius * cellSize, 0, Math.PI * 2)
+    const h = config.finalHoleRadius * cellSize
     ctx.fillStyle = config.ink
-    ctx.fill()
+    ctx.fillRect(c * cellSize - h, c * cellSize - h, 2 * h, 2 * h)
   }
 
   // Thin black line, thinning to nothing toward its oldest end

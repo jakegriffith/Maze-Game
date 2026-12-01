@@ -370,12 +370,11 @@ function drawBig() {
       }
     }
     w.stroke()
-    // The hole
+    // The hole: a black square in the centre cell
     const hc = Math.floor(n / 2) + 0.5
-    w.beginPath()
-    w.arc(ox + hc * cell, oy + hc * cell, config.finalHoleRadius * cell, 0, Math.PI * 2)
+    const h = config.finalHoleRadius * cell
     w.fillStyle = config.ink
-    w.fill()
+    w.fillRect(ox + hc * cell - h, oy + hc * cell - h, 2 * h, 2 * h)
   }
 
   const ctx = bigCanvas.getContext('2d')

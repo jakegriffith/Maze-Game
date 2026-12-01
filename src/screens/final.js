@@ -2,12 +2,13 @@
 
 export const FINAL_WAIT = 'Waiting for the big maze.'
 
-const FINAL_TITLE = 'The last maze.'
-const FINAL_BODY  = 'Everyone is in this maze now.\nFind the hole in the center.'
+const FINAL_TITLE = 'Someone is calling your name, asking you to come back inside.'
+const FINAL_BODY  = 'Head back inside to the center of the maze.'
 const FINAL_BEGIN = 'Begin'
 
-export const END_TITLE = 'You made your way out.'
-export const END_BODY  = 'Look up at the big screen.'
+// The ending: shown in white on a black screen
+export const END_TITLE = 'Whew, you\u2019re back inside.'
+export const END_BODY  = 'But look around. Do you recognize anyone around you?'
 
 export function mountFinalIntro(container, onBegin) {
   container.innerHTML = `

@@ -108,6 +108,7 @@ async function runMultiplayer() {
   const screen = (id) => document.getElementById(`screen-${id}`)
 
   function showMessage(opts) {
+    screen('message').classList.toggle('screen-dark', !!opts.dark)   // white on black (the ending)
     mountMessage(screen('message'), opts)
     showScreen('message')
   }
@@ -1005,13 +1006,13 @@ async function runMultiplayer() {
       mp.writeFinalPosition(f.roomId, S.uid, mx, my)
     }
     const c = Math.floor(f.grid / 2) + 0.5
-    if (Math.hypot(mx - c, my - c) <= config.finalHoleRadius) {
+    if (Math.max(Math.abs(mx - c), Math.abs(my - c)) <= config.finalHoleRadius) {   // inside the black square
       const roomId = f.roomId
       stopLoop()
       S.final = null
       S.phase = 'out'
       mp.writeFinalDone(roomId, S.uid).catch(console.error)
-      showMessage({ label: END_TITLE, body: END_BODY })
+      showMessage({ label: END_TITLE, body: END_BODY, dark: true })
     }
   }
 

@@ -55,9 +55,9 @@ The maze QR keeps the three big corner squares and the small alignment square so
 13. **The maze.** Your ball is in your pair's color, and **your original partner is always visible** as a solid ball in the same color. The other pair is invisible until you bump into them; then they appear as thin rings in their color, joined by thin lines. The round ends when everyone is linked: **"You found each other."**
 14. **"Talk together."** *"What is something you are searching for in your own life right now? Does it feel like a maze to you?"* Each person taps **"We're done discussing."** and sees **"Waiting for your group."** until everyone in the group has tapped.
 15. **"Waiting for the big maze."** until you press **Open the big maze** on the dashboard. Groups that finish talking after it's open go straight in.
-16. **"The last maze."** *"Everyone is in this maze now. Find the hole in the center."* → **Begin**. The projector switches to the big maze, showing everyone's dot in their pair's color.
-17. **The big maze.** The phone shows only your own ball, zoomed in (about 9 cells across) and following you as you move. The hole is a black disc in the center cell.
-18. **"You made your way out."** *"Look up at the big screen."* when you reach the hole. On the projector, your dot moves into the hole.
+16. **"Someone is calling your name, asking you to come back inside."** *"Head back inside to the center of the maze."* Everyone waiting gets this at the same moment, when you press Open the big maze. → **Begin**. The projector switches to the big maze, showing everyone's dot in their pair's color.
+17. **The big maze.** The phone shows only your own ball, zoomed in (about 9 cells across) and following you as you move. The hole is a black square in the center cell.
+18. **A black screen with white text:** **"Whew, you're back inside."** *"But look around. Do you recognize anyone around you?"* when you reach the black square. On the projector, your dot moves into it.
 
 **How groups grow:** after Round 2, a pair joins the longest-waiting other pair to make a group of 4. If nobody is ready within **60 seconds**, the pair carries on to Round 3 as a pair.
 
