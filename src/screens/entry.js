@@ -1,9 +1,21 @@
-// Entry screen: asks for a name, calls onSubmit(name) when confirmed.
+// Entry screen: a welcome (the first time only), then asks for a name and
+// calls onSubmit(name) when confirmed.
+
+// Welcome, shown right after scanning (not again after "Begin again")
+const WELCOME_TITLE = 'Hello Players!'
+const WELCOME_BODY  = 'Welcome to the game of life.\nTry your best to find one other person in the maze.'
 
 // The smaller line under the question
 const NAME_HINT = 'Someone will call out for you by this name.'
 
+let welcomed = false
+
 export function mountEntry(container, onSubmit) {
+  if (!welcomed) return mountWelcome(container, () => {
+    welcomed = true
+    mountEntry(container, onSubmit)
+  })
+
   container.innerHTML = `
     <div class="screen-inner">
       <div>
@@ -43,4 +55,17 @@ export function mountEntry(container, onSubmit) {
 
   // Auto-focus after a tick so the keyboard doesn't fight layout
   setTimeout(() => input.focus(), 80)
+}
+
+function mountWelcome(container, onContinue) {
+  container.innerHTML = `
+    <div class="screen-inner">
+      <p class="screen-label"></p>
+      <p class="screen-body welcome-body" style="white-space: pre-line"></p>
+      <button id="welcome-btn">Continue</button>
+    </div>
+  `
+  container.querySelector('.screen-label').textContent = WELCOME_TITLE
+  container.querySelector('.welcome-body').textContent = WELCOME_BODY
+  container.querySelector('#welcome-btn').addEventListener('click', onContinue, { once: true })
 }

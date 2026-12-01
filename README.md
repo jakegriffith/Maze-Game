@@ -39,7 +39,7 @@ The maze QR keeps the three big corner squares and the small alignment square so
 ## The Experience, Start to Finish
 
 1. **The laptop shows "You are stuck in a maze, and you need to find others to make your way out."** next to a QR code, over a maze with balls rolling through it.
-2. **"What should we call you?"**, with a smaller line under it: *"Someone will call out for you by this name."* The player types a name. From this first tap on, the phone's screen stays on (see **Screen stays on** below).
+2. **"Hello Players!"** *"Welcome to the game of life. Try your best to find one other person in the maze."* A welcome screen with a Continue button, shown once, right after scanning (not again after "Begin again"). Then **"What should we call you?"**, with a smaller line under it: *"Someone will call out for you by this name."* The player types a name. From this first tap on, the phone's screen stays on (see **Screen stays on** below).
 3. **"Waiting for the game to begin."** Every waiting screen also says, in small type, *"Keep this screen open."* Nobody is paired until you press **Start** backstage. Anyone who arrives after Start sees **"Waiting to be let in."** until you let them in.
 4. **"Waiting for someone."** They're paired with the next person let in (with an odd number, one person waits here).
 5. **"Round 1."** Someone else is in this maze, starting from the far corner. You won't be able to see them, so try to find them anyway. *After a while, you may sense them.* You'll know when you bump into each other. Both tap Begin.
@@ -74,6 +74,7 @@ Someone who has just changed team can't be changed again for `conversionImmunity
 **Screen stays on.** After the player's first tap (entering their name counts), the phone asks not to dim or lock while the game is open, waiting screens included, and asks again whenever the page comes back into view. Supported (as far as I know): Chrome, Edge and Samsung Internet on Android; Safari on iPhone from iOS 16.4 (and in a home-screen web app from iOS 18.4); Firefox from version 126. On anything older, phones just behave as before, so players should still keep the screen awake themselves.
 
 All wording lives in `src/screens/` and `src/main.js` and can be changed freely. Lines you're most likely to change are constants at the top of their file:
+- `WELCOME_TITLE`, `WELCOME_BODY` in `src/screens/entry.js` (the welcome screen right after scanning)
 - `NAME_HINT` in `src/screens/entry.js` (under "What should we call you?")
 - `KEEP_OPEN` in `src/screens/waiting.js` (on every waiting screen)
 - `ENDING_ALL`, `ENDING_MOSTLY`, `ENDING_EVEN`, `ENDING_STARTED` in `src/screens/battle.js` (battle endings and finale captions)
