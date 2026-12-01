@@ -97,8 +97,8 @@ async function runMultiplayer() {
   const { mountEntry }        = await import('./screens/entry.js')
   const { mountWaiting }      = await import('./screens/waiting.js')
   const { mountInstructions } = await import('./screens/instructions.js')
-  const { mountRound2 }       = await import('./screens/round2.js')
-  const { mountGroup }        = await import('./screens/group.js')
+  const { mountRound2, FIND_PARTNER } = await import('./screens/round2.js')
+  const { mountGroup, FIND_GROUP }    = await import('./screens/group.js')
   const { mountBattle, ENDING_ALL, ENDING_MOSTLY, ENDING_EVEN, ENDING_STARTED } = await import('./screens/battle.js')
   const { mountMessage }      = await import('./screens/message.js')
   const { mountColour }       = await import('./screens/colour.js')
@@ -882,10 +882,23 @@ async function runMultiplayer() {
     S.phase = 'found'
     if (k === 1) mp.advanceStage(S.roomId, 1).catch(console.error)
 
+    // After Rounds 2 and 3: go and find them in the room
+    let body = ''
+    if (k === 2 && names[0]) body = FIND_PARTNER(names[0])
+    if (k === config.lastLinkRound && !config.battleEnabled) {
+      const players = mp.presentPlayers(S.room)
+      const myPair = players[S.uid]?.pair
+      const others = Object.entries(players)
+        .filter(([id, p]) => id !== S.uid && (!myPair || p.pair !== myPair))
+        .map(([, p]) => p.name)
+      if (others.length) body = FIND_GROUP(others)
+    }
+
     showMessage({
       label: k === 1 ? 'You found someone.' :
              k === 2 ? `You found ${names[0]}.` :
                        'You found each other.',
+      body,
       button: 'Continue',
       onButton: afterFound,
     })

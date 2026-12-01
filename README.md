@@ -48,11 +48,11 @@ The maze QR keeps the three big corner squares and the small alignment square so
 6. **The maze.** A cross-shaped direction pad sits underneath. Hold a direction to roll; let go to coast to a stop. Pressing between two arms moves diagonally. For the first 30 seconds you're alone. After that, whenever your partner moves you see a short thin black line where they *just were*, never the partner themselves. It starts 1.5 seconds behind them, reaches back about 2.5 seconds, and thins away at its old end. When they stop, it catches up and disappears, so it only ever shows movement.
 7. **"You found someone."** Continue.
 8. **"Their name is Sam."** Round 2 instructions: you may call out to each other, but don't look at each other's screens. Ready → **"Waiting for Sam."**
-9. **Round 2**, then **"You found Sam."** Continue.
+9. **Round 2**, then **"You found Sam."** *"Now go and find Sam in the room. Sit next to them."* Continue.
 10. **"Choose your color together."** *"Agree with Sam on one color. Either of you can pick."* Six round colors. Either partner taps one, and it shows as chosen on both phones straight away. Both tap **Ready** (→ **"Waiting for Sam."**). The pair keeps this color from now on.
 11. **"Waiting for others to join you."** The pair waits for another pair.
 12. **"Round 3. Your group: Sam, Ana, Ben and you."** Everyone starts apart in a new, bigger maze. Call out. Ready → **"Waiting for everyone."**
-13. **The maze.** Your ball is in your pair's color, and **your original partner is always visible** as a solid ball in the same color. The other pair is invisible until you bump into them; then they appear as thin rings in their color, joined by thin lines. The round ends when everyone is linked: **"You found each other."**
+13. **The maze.** Your ball is in your pair's color, and **your original partner is always visible** as a solid ball in the same color. The other pair is invisible until you bump into them; then they appear as thin rings in their color, joined by thin lines. The round ends when everyone is linked: **"You found each other."** Under it: *"Now go and find Ana and Ben in the room. Sit together."* (the other pair's names; a pair that carried on alone gets no extra line).
 14. **"Talk together."** *"What is something you are searching for in your own life right now? Does it feel like a maze to you?"* Each person taps **"We're done discussing."** and sees **"Waiting for your group."** until everyone in the group has tapped.
 15. **"Waiting for the big maze."** until you press **Open the big maze** on the dashboard. Groups that finish talking after it's open go straight in.
 16. **"Someone is calling your name, asking you to come back inside."** *"Head back inside to the center of the maze."* Everyone waiting gets this at the same moment, when you press Open the big maze. → **Begin**. The projector switches to the big maze, showing everyone's dot in their pair's color.
@@ -87,6 +87,7 @@ All wording lives in `src/screens/` and `src/main.js` and can be changed freely.
 - `NAME_HINT` in `src/screens/entry.js` (under "What should we call you?")
 - `COLOUR_TITLE`, `COLOUR_BODY` in `src/screens/colour.js` (choosing a color together)
 - `QUESTION_TITLE`, `QUESTION_TEXT`, `QUESTION_DONE`, `WAIT_FOR_GROUP` in `src/screens/question.js` (the group question)
+- `FIND_PARTNER` in `src/screens/round2.js` and `FIND_GROUP` in `src/screens/group.js` (the "go and find them in the room" lines)
 - `FINAL_WAIT`, `FINAL_TITLE`, `FINAL_BODY`, `END_TITLE`, `END_BODY` in `src/screens/final.js` (the big maze and the ending)
 - `KEEP_OPEN` in `src/screens/waiting.js` (on every waiting screen)
 - `ENDING_ALL`, `ENDING_MOSTLY`, `ENDING_EVEN`, `ENDING_STARTED` in `src/screens/battle.js` (battle endings and finale captions)
@@ -328,4 +329,4 @@ src/
 - Many groups can play at once, each in its own private maze. Firebase's free plan allows 100 phones connected at once.
 - Groups finish at different times. Watch the dashboard: groups show "Talking (2/4 done)" and then disappear from Rooms once they're waiting for the big maze. Press **Open the big maze** when most groups are waiting; anyone still talking goes straight in when they finish. If a group is stuck in Round 3, **End round** counts it as found.
 - Firebase limits how many new anonymous sign-ins can come from one internet address in a short time. A class is nowhere near it, but heavy automated testing can hit it (phones then show "Could not connect."); it clears on its own.
-- After publishing an update, wait about 10 minutes (or refresh each phone) before playing. Phones can hold on to old files for a few minutes.
+- **After any update, hard-reload the dashboard and the projector page** with Cmd+Shift+R (Ctrl+Shift+R on Windows). GitHub Pages lets browsers keep files for 10 minutes, so a page that was already open (or a normal reload) can keep running the old version. The dashboard shows its version in the header and, every 30 seconds, checks the live site: if a newer version is out, a banner says so. Phones: have people refresh or rescan.

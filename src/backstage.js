@@ -60,6 +60,21 @@ async function start() {
   root.addEventListener('change', onTick)
   render()
   setInterval(render, config.backstageRefreshSeconds * 1000)
+  checkVersion()
+  setInterval(checkVersion, 30000)
+}
+
+// Is this the latest version? (GitHub Pages lets browsers keep files for 10
+// minutes, so a page opened before an update can run old code.) Asks the
+// server directly, skipping the browser's saved copy.
+async function checkVersion() {
+  try {
+    const res = await fetch(`version.txt?t=${Date.now()}`, { cache: 'no-store' })
+    if (!res.ok) return
+    const live = (await res.text()).trim()
+    S.staleVersion = live && live !== config.version ? live : null
+    render()
+  } catch { /* offline — try again later */ }
 }
 
 // The big maze: count who's in and who has reached the hole
@@ -279,8 +294,10 @@ function render() {
   const picked = [...sel.persons.map(p => p.name), ...sel.rooms.map(r => `(${roomLabel(r.room)})`)]
 
   root.innerHTML = `
+    ${S.staleVersion ? `<p class="stale">A newer version is live. Reload this page and the projector page with Cmd+Shift+R (Ctrl+Shift+R on Windows).</p>` : ''}
     <header>
       <h1>Backstage</h1>
+      <span class="version">Version ${esc(config.version)}</span>
       <p class="session">${esc(sessionText)}<br>${esc(config.battleEnabled ? finaleText : bigMazeText)}</p>
       ${ses?.open ? '' : '<button class="big" data-act="start">Start</button>'}
       ${fin?.open
