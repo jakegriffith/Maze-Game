@@ -21,7 +21,7 @@ Many groups play at once on a rolling basis. Entry is through a QR code on a sep
 - Black on off-white (`#f5f0e8`)
 - Serif font only (Georgia)
 - Thin lines, large type, lots of whitespace
-- No color (exception: battle team colours `config.red` / `config.blue`, user-requested), no gradients, no shadows, no animation (exception: index.html background maze with smoothly rolling balls, user-requested; text + QR on solid panels above it)
+- No color (exception: battle team colours `config.red` / `config.blue`, user-requested), no gradients, no shadows, no animation (exception: index.html background maze with smoothly rolling balls, user-requested; text + QR on solid panels above it); exception: the big maze is night-themed — intro fades light→dark over `duskSeconds` (phone .dusk-layer; projector #final-fade), then the maze is white on black (game.js opts.dark, input.setTheme, display.js drawBig), safe centre a white square
 - Nothing eases or fades — changes happen instantly, like an e-ink refresh
 - Designed for phone in portrait first
 

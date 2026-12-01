@@ -252,6 +252,7 @@ async function runMultiplayer() {
 
   function enterGate() {
     leaveCurrentRoom()
+    setDark(false)
     S.phase = 'gate'
     showGate()
     joinPerson(false)
@@ -486,6 +487,7 @@ async function runMultiplayer() {
   function startRound() {
     S.phase = 'playing'
     setUpPad()
+    setDark(false)
 
     const players = mp.presentPlayers(S.room)
     const me = players[S.uid]
@@ -513,6 +515,13 @@ async function runMultiplayer() {
     startLoop()
     if (S.battle) updateBattle(S.room, players)
     else updateLinks(S.room, players)
+  }
+
+  // Night colours for the whole phone during the big maze (pad + page behind)
+  function setDark(on) {
+    if (input) input.setTheme(on)
+    document.documentElement.style.background = on ? config.ink : ''
+    document.body.style.background = on ? config.ink : ''
   }
 
   // Direction pad + canvas sizes (set up once, resized every time)
@@ -998,10 +1007,11 @@ async function runMultiplayer() {
     input.setDisabled(null)
     setNotice(null)
     const start = finalStart(S.uid, f.grid)
-    game = createGame(mazeCanvas, () => {}, start, { view: config.finalViewCells, hole: true })
+    setDark(true)
+    game = createGame(mazeCanvas, () => {}, start, { view: config.finalViewCells, hole: true, dark: true })
     game.start(f.seed, f.grid)
     game.setAccelerate(config.accelerateAllRounds)
-    game.setScene({ balls: [], me: { color: S.colour || config.ink } })
+    game.setScene({ balls: [], me: { color: config.bg } })   // a white ball in the dark
     if (debug) window.__maze = game
     S.final = { roomId: f.roomId, grid: f.grid, lastWrite: 0 }
     S.finalRoomId = f.roomId

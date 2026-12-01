@@ -40,6 +40,13 @@
       z-index: 2;
       display: block;
     }
+    #final-fade {
+      position: fixed;
+      inset: 0;
+      z-index: 3;
+      background: #f5f0e8;
+      pointer-events: none;
+    }
     #display, #finale {
       position: relative;
       z-index: 1;
@@ -132,6 +139,7 @@
 <body>
   <canvas id="maze-bg"></canvas>
   <canvas id="final-view" style="display:none"></canvas>
+  <div id="final-fade" style="display:none"></div>
   <div id="display"></div>
   <div id="finale" style="display:none"></div>
   <script type="module" src="src/screens/display.js"></script>

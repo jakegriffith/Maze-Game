@@ -19,6 +19,10 @@ export function createPadInput(canvas) {
   let drawnState = ''
   // When set, the pad is replaced by this text and ignores input
   let disabledText = null
+  // Dark theme (the big maze): black pad, off-white lines
+  let dark = false
+  const bg  = () => (dark ? config.ink : config.bg)
+  const ink = () => (dark ? config.bg : config.ink)
   // A short line drawn above the pad (the pad keeps working)
   let notice = null
 
@@ -65,11 +69,11 @@ export function createPadInput(canvas) {
     const p = pressed()
     drawnState = JSON.stringify(p) + W + 'x' + H
 
-    ctx.fillStyle = config.bg
+    ctx.fillStyle = bg()
     ctx.fillRect(0, 0, W, H)
 
     if (disabledText) {
-      ctx.fillStyle = config.ink
+      ctx.fillStyle = ink()
       ctx.font = '22px Georgia, "Times New Roman", serif'
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
@@ -81,7 +85,7 @@ export function createPadInput(canvas) {
 
     if (notice) {
       const top = cy - (3 * arm) / 2
-      ctx.fillStyle = config.ink
+      ctx.fillStyle = ink()
       ctx.font = '18px Georgia, "Times New Roman", serif'
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
@@ -100,7 +104,7 @@ export function createPadInput(canvas) {
     // Filled (pressed) arms
     for (const [dir, x, y] of arms) {
       if (p[dir]) {
-        ctx.fillStyle = config.ink
+        ctx.fillStyle = ink()
         ctx.fillRect(x - h, y - h, arm, arm)
       }
     }
@@ -120,7 +124,7 @@ export function createPadInput(canvas) {
     ctx.lineTo(cx - 3 * h, cy - h)
     ctx.lineTo(cx - h, cy - h)
     ctx.closePath()
-    ctx.strokeStyle = config.ink
+    ctx.strokeStyle = ink()
     ctx.lineWidth = 1
     ctx.stroke()
 
@@ -135,7 +139,7 @@ export function createPadInput(canvas) {
       ctx.lineTo(-s * 0.7, -s)
       ctx.lineTo(-s * 0.7, s)
       ctx.closePath()
-      ctx.fillStyle = p[dir] ? config.bg : config.ink
+      ctx.fillStyle = p[dir] ? bg() : ink()
       ctx.fill()
       ctx.restore()
     }
@@ -228,6 +232,12 @@ export function createPadInput(canvas) {
     setDisabled(text) {
       disabledText = text || null
       touches.clear()
+      draw()
+    },
+
+    // Night colours for the big maze (true/false)
+    setTheme(on) {
+      dark = !!on
       draw()
     },
 

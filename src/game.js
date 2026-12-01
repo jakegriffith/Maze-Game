@@ -27,8 +27,13 @@ export function teamCell(team, index, teamSize, grid) {
 // role: 'solo' | [col, row] start cell (multiplayer)
 // opts.view: show only this many cells across, following the ball (big maze)
 // opts.hole: draw the hole in the centre cell (big maze)
+// opts.dark: night colours (big maze): black ground, off-white walls, ball and centre
 export function createGame(mazeCanvas, onWin, role = 'solo', opts = {}) {
   const ctx = mazeCanvas.getContext('2d')
+
+  // Colours: normal, or swapped for the dark big maze
+  const BG  = opts.dark ? config.ink : config.bg
+  const INK = opts.dark ? config.bg : config.ink
 
   let maze = null
   let cols = 0
@@ -250,7 +255,7 @@ export function createGame(mazeCanvas, onWin, role = 'solo', opts = {}) {
     ctx.clearRect(0, 0, size, size)
 
     // Background
-    ctx.fillStyle = config.bg
+    ctx.fillStyle = BG
     ctx.fillRect(0, 0, size, size)
 
     const [camX, camY] = camera()
@@ -281,7 +286,7 @@ export function createGame(mazeCanvas, onWin, role = 'solo', opts = {}) {
   function drawHole() {
     const c = Math.floor(cols / 2) + 0.5
     const h = config.finalHoleRadius * cellSize
-    ctx.fillStyle = config.ink
+    ctx.fillStyle = INK
     ctx.fillRect(c * cellSize - h, c * cellSize - h, 2 * h, 2 * h)
   }
 
@@ -290,7 +295,7 @@ export function createGame(mazeCanvas, onWin, role = 'solo', opts = {}) {
     if (!trails.length) return
     const MAX_WIDTH = 1.5
     ctx.save()
-    ctx.strokeStyle = config.ink
+    ctx.strokeStyle = INK
     ctx.lineCap = 'round'
     for (const pts of trails) {
       for (let i = 0; i < pts.length - 1; i++) {
@@ -320,7 +325,7 @@ export function createGame(mazeCanvas, onWin, role = 'solo', opts = {}) {
     const r = radius()
 
     ctx.lineWidth = 1
-    ctx.strokeStyle = config.ink
+    ctx.strokeStyle = INK
     for (const [a, b] of scene.lines) {
       const pa = pos(a)
       const pb = pos(b)
@@ -337,13 +342,13 @@ export function createGame(mazeCanvas, onWin, role = 'solo', opts = {}) {
       ctx.beginPath()
       ctx.arc(p[0], p[1], r, 0, Math.PI * 2)
       if (ball.filled) {
-        ctx.fillStyle = ball.color || config.ink
+        ctx.fillStyle = ball.color || INK
         ctx.fill()
       } else {
         // Fill with background first so link lines don't show through the ring
-        ctx.fillStyle = config.bg
+        ctx.fillStyle = BG
         ctx.fill()
-        ctx.strokeStyle = ball.color || config.ink
+        ctx.strokeStyle = ball.color || INK
         ctx.stroke()
       }
     }
@@ -351,7 +356,7 @@ export function createGame(mazeCanvas, onWin, role = 'solo', opts = {}) {
 
   // (camX, camY: only the cells in view are drawn)
   function drawMaze(camX = 0, camY = 0) {
-    ctx.strokeStyle = config.ink
+    ctx.strokeStyle = INK
     ctx.lineWidth = config.wallThickness
     ctx.lineCap = 'square'
 
@@ -395,7 +400,7 @@ export function createGame(mazeCanvas, onWin, role = 'solo', opts = {}) {
   function drawGoal() {
     ctx.beginPath()
     ctx.arc(goalX, goalY, radius() * 1.4, 0, Math.PI * 2)
-    ctx.strokeStyle = config.ink
+    ctx.strokeStyle = INK
     ctx.lineWidth = config.wallThickness
     ctx.stroke()
   }
@@ -407,12 +412,12 @@ export function createGame(mazeCanvas, onWin, role = 'solo', opts = {}) {
     const r = radius()
     ctx.beginPath()
     ctx.arc(ballX, ballY, r, 0, Math.PI * 2)
-    ctx.fillStyle = me.color || config.ink
+    ctx.fillStyle = me.color || INK
     ctx.fill()
     if (me.ring) {
       ctx.beginPath()
       ctx.arc(ballX, ballY, r + 3, 0, Math.PI * 2)
-      ctx.strokeStyle = config.ink
+      ctx.strokeStyle = INK
       ctx.lineWidth = 1.5
       ctx.stroke()
     }

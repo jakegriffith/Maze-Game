@@ -55,9 +55,9 @@ The maze QR keeps the three big corner squares and the small alignment square so
 13. **The maze.** Your ball is in your pair's color, and **your original partner is always visible** as a solid ball in the same color. The other pair is invisible until you bump into them; then they appear as thin rings in their color, joined by thin lines. The round ends when everyone is linked: **"You found each other."** Under it: *"Now go and find Ana and Ben in the room. Sit together."* (the other pair's names; a pair that carried on alone gets no extra line).
 14. **"Talk together."** *"What is something you are searching for in your own life right now? Does it feel like a maze to you?"* Each person taps **"We're done discussing."** and sees **"Waiting for your group."** until everyone in the group has tapped.
 15. **"Waiting for the big maze."** until you press **Open the big maze** on the dashboard. Groups that finish talking after it's open go straight in.
-16. **"Someone is calling your name, asking you to come back inside."** *"Head back inside to the center of the maze."* Everyone waiting gets this at the same moment, when you press Open the big maze. → **Begin**. The projector switches to the big maze, showing everyone's dot in their pair's color.
-17. **The big maze.** The phone shows only your own ball, zoomed in (about 9 cells across) and following you as you move. The hole is a black square in the center cell.
-18. **A black screen with white text:** **"Whew, you're back inside."** *"But look around. Do you recognize anyone around you?"* when you reach the black square. On the projector, your dot moves into it.
+16. **"It's getting dark out."** *"Head to the center of the maze where you know you'll be safe."* Everyone waiting gets this at the same moment, when you press Open the big maze. The screen starts light and slowly darkens to black over 6 seconds (`duskSeconds`), as if you're watching night fall; the words switch from black to white halfway. At the same moment the projector fades from light to the dark big maze. → **Begin**.
+17. **The big maze, at night.** Everything is inverted: black ground, the maze in thin white lines, the direction pad black with white lines. The phone shows only your own ball (white), zoomed in (about 9 cells across) and following you. The safe center is a solid white square, like a light left on. On the projector, every player is a white dot.
+18. **A black screen with white text:** **"Whew, you're back inside."** *"But look around. Do you recognize anyone around you?"* when you reach the white square. On the projector, you appear as a small black dot inside it.
 
 **How groups grow:** after Round 2, a pair joins the longest-waiting other pair to make a group of 4. If nobody is ready within **60 seconds**, the pair carries on to Round 3 as a pair.
 
@@ -97,6 +97,7 @@ Every tunable number is in `src/config.js`:
 - `mazeSizes`, `maxGroup`, `mergeWaitSeconds`: maze sizes, group size, waiting time
 - `ballSize`, `speed`: ball size and top speed (in maze cells)
 - `pairColours`: the six colors a pair can choose from
+- `duskSeconds` (6): how long the big maze's intro takes to fade to dark (phone and projector)
 - `finalGrid` (35), `finalViewCells` (9), `finalHoleRadius` (0.4), `finalWriteHz` (8): the big maze's size, how much of it a phone shows, how close to the center counts as out, and how often phones update the projector
 - `battleEnabled` (false): switch the old battle (and finale) back on
 - `showPeacefulInFinale` (true): include peaceful groups in the finale
@@ -158,7 +159,7 @@ If more games finish while it's showing, their tiles appear straight away. Nothi
 
 ## Visual Language
 
-Like a Kindle: black on off-white (`#f5f0e8`), Georgia serif only, thin lines, large type, lots of whitespace. No color (except the Red and Blue team colours in the battle), gradients, shadows or animation (except the balls rolling through the laptop page's background maze). Changes happen instantly, like an e-ink refresh. Designed for a phone in portrait first.
+Like a Kindle: black on off-white (`#f5f0e8`), Georgia serif only, thin lines, large type, lots of whitespace. No color (except the Red and Blue team colours in the battle), gradients, shadows or animation (except the balls rolling through the laptop page's background maze, and the big maze at the end: it fades slowly to night and is drawn white on black). Changes happen instantly, like an e-ink refresh. Designed for a phone in portrait first.
 
 ---
 

@@ -165,7 +165,9 @@ async function watchLive(el) {
           unsubPlayers = onValue(ref(db, `rooms/${f.roomId}/players`), (s) => { big.players = s.val() || {}; drawBigSoon() })
         }
       }
+      const wasOpen = !!big.final?.open
       big.final = f
+      duskOnOpen(wasOpen, !!f?.open)
       drawFinale()
     })
     onValue(ref(db, 'lobby/finale'), (snap) => { finale.games = snap.val() || {}; drawFinale() })
@@ -353,9 +355,10 @@ function drawBig() {
     const maze = generateMaze(f.seed, n, n)
     const w = bigWalls.getContext('2d')
     w.setTransform(dpr, 0, 0, dpr, 0, 0)
-    w.fillStyle = config.bg
+    // Night colours: black ground, off-white lines
+    w.fillStyle = config.ink
     w.fillRect(0, 0, W, H)
-    w.strokeStyle = config.ink
+    w.strokeStyle = config.bg
     w.lineWidth = 1
     w.lineCap = 'square'
     w.beginPath()
@@ -370,10 +373,10 @@ function drawBig() {
       }
     }
     w.stroke()
-    // The hole: a black square in the centre cell
+    // The safe centre: a solid off-white square, like a light left on
     const hc = Math.floor(n / 2) + 0.5
     const h = config.finalHoleRadius * cell
-    w.fillStyle = config.ink
+    w.fillStyle = config.bg
     w.fillRect(ox + hc * cell - h, oy + hc * cell - h, 2 * h, 2 * h)
   }
 
@@ -390,18 +393,36 @@ function drawBig() {
     if (p.gone) continue
     ctx.beginPath()
     ctx.arc(ox + p.x * cell, oy + p.y * cell, Math.max(2, cell * 0.3), 0, Math.PI * 2)
-    ctx.fillStyle = p.colour || config.ink
+    ctx.fillStyle = config.bg          // everyone is a white dot in the dark
     ctx.fill()
   }
-  // Those who made it out: small dots gathered in a ring inside the hole
+  // Those who made it out: small black dots gathered inside the white square
   out.forEach((p, i) => {
     const a = (i / Math.max(1, out.length)) * Math.PI * 2
     const rr = out.length > 1 ? config.finalHoleRadius * 0.55 * cell : 0
     ctx.beginPath()
     ctx.arc(ox + hc * cell + Math.cos(a) * rr, oy + hc * cell + Math.sin(a) * rr, Math.max(1.5, cell * 0.12), 0, Math.PI * 2)
-    ctx.fillStyle = p.colour && p.colour !== config.ink ? p.colour : config.bg
+    ctx.fillStyle = config.ink
     ctx.fill()
   })
+}
+
+// When the big maze opens while this page is up, it gets dark slowly: an
+// off-white layer over it fades away over config.duskSeconds
+const fadeEl = document.getElementById('final-fade')
+let sawClosed = false
+function duskOnOpen(wasOpen, isOpen) {
+  if (!fadeEl) return
+  if (!isOpen) { sawClosed = true; fadeEl.style.display = 'none'; return }
+  if (wasOpen || !sawClosed) return            // already open when the page loaded: no fade
+  fadeEl.style.transition = 'none'
+  fadeEl.style.opacity = '1'
+  fadeEl.style.display = ''
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    fadeEl.style.transition = `opacity ${config.duskSeconds}s linear`
+    fadeEl.style.opacity = '0'
+  }))
+  setTimeout(() => { fadeEl.style.display = 'none' }, config.duskSeconds * 1000 + 200)
 }
 
 window.addEventListener('resize', () => { big.wallsKey = ''; if (big.final?.open) drawBigSoon() })
@@ -507,3 +528,6 @@ try { startBackgroundMaze() } catch (err) { console.error(err) }   // never stop
 
 mountDisplay(display)
 watchLive(document.querySelector('.display-live'))
+
+// Testing aid (index.html?debug): the big maze's state, to check it without Firebase
+if (new URLSearchParams(location.search).has('debug')) window.__big = { big, drawFinale, duskOnOpen }

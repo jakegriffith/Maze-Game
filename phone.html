@@ -113,6 +113,29 @@
     .screen-inner .swatch:active { background: inherit; }
     .screen-inner button:disabled { border-color: #bbb; color: #bbb; }
 
+    /* Big maze intro: fades slowly from light to dark (user-requested exception) */
+    .dusk-layer {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow-y: auto;
+      background: #f5f0e8;
+      color: #111;
+      /* the background darkens steadily; the words stay black until it's half-dark,
+         then switch to white in one step, so they never fade into the same grey */
+      transition: background-color var(--dusk) linear,
+                  color 0s linear calc(var(--dusk) * 0.5);
+    }
+    .dusk-layer > .screen-inner { margin: auto; }
+    .dusk-layer .screen-inner button {
+      transition: color 0s linear calc(var(--dusk) * 0.5),
+                  border-color 0s linear calc(var(--dusk) * 0.5);
+    }
+    .dusk-layer.dark { background: #111; color: #f5f0e8; }
+    .dusk-layer.dark .screen-inner button { color: #f5f0e8; border-color: #f5f0e8; }
+
     /* The ending: white text on a black screen */
     .screen.screen-dark { background: #111; }
     .screen-dark .screen-label,

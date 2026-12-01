@@ -1,7 +1,7 @@
 export const config = {
   // Must match version.txt (both bumped on every push). The dashboard compares
   // them to tell you when it's running an old copy and needs a hard reload.
-  version: '2026-11-30.5',
+  version: '2026-11-30.6',
 
   // Maze
   gridSize: 12,        // cells per side in solo mode (multiplayer: see mazeSizes)
@@ -50,6 +50,8 @@ export const config = {
   finalViewCells: 9,     // how many cells across a phone shows (it follows your ball)
   finalHoleRadius: 0.4,  // reach within this many cells of the centre to get out
   finalWriteHz: 8,       // how often each phone sends its position to the projector
+  duskSeconds: 6,        // how long the big maze's intro takes to fade from light to dark
+                         // (phone and projector; the one place things fade, user-requested)
 
   battleEnabled: false,  // the old Round 4 battle (off: groups discuss, then the big maze)
 
