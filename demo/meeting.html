@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Meeting your partner</title>
+  <link rel="stylesheet" href="demo.css" />
+  <style>
+    html, body { overflow: hidden; touch-action: manipulation; }
+    #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    .words {
+      position: fixed; left: 24px; right: 24px; text-align: center;
+      opacity: 0; transition: opacity 1.2s ease; pointer-events: none;
+    }
+    .words.on { opacity: 1; }
+    #line { font-size: 2rem; line-height: 1.3; }
+    #note { font-size: 1.1rem; color: #444; }
+    #again { position: fixed; left: 50%; transform: translateX(-50%); opacity: 0; transition: opacity 1.2s ease; pointer-events: none; }
+    #again.on { opacity: 1; pointer-events: auto; }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <p class="words" id="line">You found someone.</p>
+  <p class="words" id="note">Soon you’ll learn their name.</p>
+  <button id="again">Play again</button>
+  <div id="start" style="position: fixed; inset: 0; background: #f5f0e8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 32px; padding: 2rem; text-align: center">
+    <p style="font-size: 2rem">Round 1</p>
+    <p style="font-size: 1.1rem; color: #444; line-height: 1.5">Somewhere in here is someone else.<br>Watch what happens when you meet.</p>
+    <button id="begin">Begin</button>
+  </div>
+  <div class="demo-bar"><a class="ghost btn" href="index.html">All demos</a></div>
+
+<script>
+// Round 1 → the moment two dots meet.
+// Both roll toward each other (the partner hidden, only their thin trail shows).
+// They touch: everything holds still, the partner appears, a ring ripples out.
+// The maze walls fall away, the view moves in on the two of them,
+// and they roll around each other before settling side by side.
+
+// ── Tuning ───────────────────────────────────────────────────────────
+const N = 12                 // maze size (the real Round 1 maze for 2 players)
+const BALL = 0.31            // ball radius in cells (config.ballSize)
+let SPEED = 1.6              // cells per second (faster if the path is long, so they meet within ~6 s)
+const START = 1.0            // seconds before they start rolling
+const TRAIL_FROM = 3.5       // the partner's trail shows after this
+const TRAIL_LAG = 1.0, TRAIL_LEN = 3.0
+const HOLD = 0.9             // stillness at the moment of touching
+const FALL = 2.6             // walls falling away
+const ZOOM = 3.2             // how close the view moves in
+const ORBIT = 5.5            // rolling around each other
+
+// ── Helpers ──────────────────────────────────────────────────────────
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
+const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1)
+const io = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2
+const hump = (t, a, b) => Math.sin(Math.PI * seg(t, a, b))
+const $ = id => document.getElementById(id)
+
+// ── Maze (seeded, recursive backtracker like the game) ───────────────
+function buildMaze(seed) {
+  let s = seed
+  const rnd = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
+  const id = (c, r) => r * N + c
+  const right = Array(N * N).fill(true), bottom = Array(N * N).fill(true)
+  const adj = Array.from({ length: N * N }, () => [])
+  const seen = Array(N * N).fill(false)
+  const stack = [0]; seen[0] = true
+  while (stack.length) {
+    const cur = stack[stack.length - 1], c = cur % N, r = (cur / N) | 0
+    const opts = [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]].filter(([x, y]) => x >= 0 && y >= 0 && x < N && y < N && !seen[id(x, y)])
+    if (!opts.length) { stack.pop(); continue }
+    const [x, y] = opts[Math.floor(rnd() * opts.length)], nx = id(x, y)
+    if (x > c) right[cur] = false; else if (x < c) right[nx] = false; else if (y > r) bottom[cur] = false; else bottom[nx] = false
+    adj[cur].push(nx); adj[nx].push(cur); seen[nx] = true; stack.push(nx)
+  }
+  const walls = [[0, 0, N, 0], [N, 0, N, N], [N, N, 0, N], [0, N, 0, 0]]
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    if (right[id(c, r)] && c < N - 1) walls.push([c + 1, r, c + 1, r + 1])
+    if (bottom[id(c, r)] && r < N - 1) walls.push([c, r + 1, c + 1, r + 1])
+  }
+  // path between two far corners
+  const from = id(1, N - 2), to = id(N - 2, 1)
+  const prev = Array(N * N).fill(-1); prev[from] = from
+  const q = [from]
+  while (q.length) { const u = q.shift(); for (const v of adj[u]) if (prev[v] < 0) { prev[v] = u; q.push(v) } }
+  const path = []
+  for (let v = to; ; v = prev[v]) { path.unshift([(v % N) + 0.5, ((v / N) | 0) + 0.5]); if (v === from) break }
+  // keep them about 20 cells apart along the way, so the meeting comes in a few seconds
+  const cut = Math.max(0, Math.floor((path.length - 21) / 2))
+  return { walls: walls.map(w => ({ w, rnd: rnd(), spin: rnd() - 0.5 })), path: path.slice(cut, cut + 21) }
+}
+const at = (p, k) => {
+  k = clamp(k, 0, p.length - 1)
+  const i0 = Math.floor(k), i1 = Math.min(i0 + 1, p.length - 1), f = k - i0
+  return [p[i0][0] + (p[i1][0] - p[i0][0]) * f, p[i0][1] + (p[i1][1] - p[i0][1]) * f]
+}
+
+let maze, meetT, meetY, meetP
+function setup() {
+  maze = buildMaze(Math.floor(Math.random() * 1e9))
+  const L = maze.path.length - 1
+  SPEED = Math.max(1.6, L / 2 / 6)
+  // when do they touch? step forward until the two balls overlap
+  for (let tau = 0; ; tau += 0.005) {
+    const y = at(maze.path, SPEED * tau), p = at(maze.path, L - SPEED * tau)
+    if (Math.hypot(y[0] - p[0], y[1] - p[1]) <= 2 * BALL) { meetT = START + tau; meetY = y; meetP = p; break }
+  }
+}
+const youAt = t => at(maze.path, SPEED * Math.max(0, t - START))
+const partnerAt = t => at(maze.path, maze.path.length - 1 - SPEED * Math.max(0, t - START))
+
+// ── Screen ───────────────────────────────────────────────────────────
+const cv = $('stage'), ctx = cv.getContext('2d')
+let W, H, cell, ox, oy, padY
+function size() {
+  const dpr = window.devicePixelRatio || 1
+  W = innerWidth; H = innerHeight
+  cv.width = W * dpr; cv.height = H * dpr
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  const side = Math.min(W - 32, H * 0.6)
+  cell = side / N; ox = (W - side) / 2; oy = Math.max(24, H * 0.06)
+  padY = oy + side + (H - oy - side) / 2
+  $('line').style.top = (H * 0.62) + 'px'
+  $('note').style.top = (H * 0.62 + 64) + 'px'
+  $('again').style.top = (H * 0.62 + 130) + 'px'
+}
+addEventListener('resize', size)
+
+let t0, buzzed = {}
+const buzz = (k, p) => { if (!buzzed[k]) { buzzed[k] = true; navigator.vibrate?.(p) } }
+const show = (id, on) => $(id).classList.toggle('on', on)
+function restart() {
+  setup(); size(); t0 = performance.now(); buzzed = {}
+  ;['line', 'note', 'again'].forEach(id => show(id, false))
+}
+$('again').onclick = restart
+
+function frame(now) {
+  requestAnimationFrame(frame)
+  const t = (now - t0) / 1000
+  const tm = meetT, after = t - tm
+  ctx.fillStyle = '#f5f0e8'; ctx.fillRect(0, 0, W, H)
+
+  // camera: still during play, then moves in on the pair
+  const mid = [(meetY[0] + meetP[0]) / 2, (meetY[1] + meetP[1]) / 2]
+  const z = io(seg(after, HOLD + 0.8, HOLD + 3.6))
+  const scale = cell * (1 + (ZOOM - 1) * z)
+  const fx = ox + mid[0] * cell, fy = oy + mid[1] * cell           // where the pair is now
+  const cx = fx + (W / 2 - fx) * z, cy = fy + (H * 0.38 - fy) * z  // where the camera puts them
+  const X = x => cx + (x - mid[0]) * scale, Y = y => cy + (y - mid[1]) * scale
+
+  // walls: whole during play; after the touch they drop away, nearest first
+  ctx.strokeStyle = '#111'; ctx.lineWidth = 2; ctx.lineCap = 'square'
+  for (const { w, rnd, spin } of maze.walls) {
+    const mx = (w[0] + w[2]) / 2, my = (w[1] + w[3]) / 2
+    const delay = HOLD + Math.hypot(mx - mid[0], my - mid[1]) * 0.09 + rnd * 0.25
+    const f = Math.max(0, after - delay)
+    if (after > 0 && f > FALL) continue
+    const drop = 9 * f * f, a = 1 - seg(f, FALL * 0.4, FALL), rot = spin * 2.2 * f
+    ctx.save(); ctx.globalAlpha = a
+    ctx.translate(X(mx), Y(my) + drop * cell); ctx.rotate(rot)
+    const hx = (w[2] - w[0]) / 2 * scale, hy = (w[3] - w[1]) / 2 * scale
+    ctx.beginPath(); ctx.moveTo(-hx, -hy); ctx.lineTo(hx, hy); ctx.stroke()
+    ctx.restore()
+  }
+
+  // the D-pad's place, quiet, then gone
+  ctx.globalAlpha = 1 - seg(after, HOLD, HOLD + 1)
+  ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(W / 2, padY, Math.min(80, (H - padY) * 0.7), 0, Math.PI * 2); ctx.stroke()
+  ctx.globalAlpha = 1
+
+  // the partner's trail: thin, lagging, thinning to its old end (before the touch)
+  if (t > TRAIL_FROM && after < 0) {
+    const steps = 40
+    for (let i = 0; i < steps; i++) {
+      const a = partnerAt(t - TRAIL_LAG - TRAIL_LEN * (1 - i / steps)), b = partnerAt(t - TRAIL_LAG - TRAIL_LEN * (1 - (i + 1) / steps))
+      ctx.lineWidth = 0.4 + 1.6 * (i / steps); ctx.globalAlpha = seg(t, TRAIL_FROM, TRAIL_FROM + 1)
+      ctx.beginPath(); ctx.moveTo(X(a[0]), Y(a[1])); ctx.lineTo(X(b[0]), Y(b[1])); ctx.stroke()
+    }
+    ctx.globalAlpha = 1
+  }
+
+  // the two dots
+  let you = after < 0 ? youAt(t) : meetY, them = after < 0 ? null : meetP
+  if (after >= 0) {
+    buzz('touch', [30, 70, 30])
+    // roll around each other, finishing side by side (you on the left)
+    const o0 = Math.atan2(meetY[1] - mid[1], meetY[0] - mid[0])
+    const r0 = Math.hypot(meetY[0] - mid[0], meetY[1] - mid[1])
+    let goal = Math.PI - o0; goal = ((goal % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)
+    const ot = seg(after, HOLD + 3.2, HOLD + 3.2 + ORBIT)
+    const ang = o0 + (4 * Math.PI + goal) * io(ot)
+    const rad = r0 * (1 + 0.9 * Math.sin(Math.PI * ot))
+    you = [mid[0] + rad * Math.cos(ang), mid[1] + rad * Math.sin(ang)]
+    them = [mid[0] - rad * Math.cos(ang), mid[1] - rad * Math.sin(ang)]
+    // a little hop together at the end
+    const hop = 0.35 * hump(after, HOLD + 3.4 + ORBIT, HOLD + 3.9 + ORBIT)
+    you[1] -= hop; them[1] -= hop
+  }
+  const r = BALL * scale
+  ctx.fillStyle = '#111'
+  for (const p of [you, them]) if (p) { ctx.beginPath(); ctx.arc(X(p[0]), Y(p[1]), r, 0, Math.PI * 2); ctx.fill() }
+
+  // one ring ripples out from where they touched
+  if (after >= 0 && after < 1.6) {
+    ctx.globalAlpha = 1 - seg(after, 0, 1.6)
+    ctx.lineWidth = 1.2
+    ctx.beginPath(); ctx.arc(X(mid[0]), Y(mid[1]), r * (1.4 + 7 * io(seg(after, 0, 1.6))), 0, Math.PI * 2); ctx.stroke()
+    ctx.globalAlpha = 1
+  }
+
+  // words
+  const done = HOLD + 3.9 + ORBIT
+  if (after > done + 0.6) show('line', true)
+  if (after > done + 2.4) show('note', true)
+  if (after > done + 4) show('again', true)
+}
+
+restart()
+$('begin').onclick = () => { $('start').remove(); restart(); requestAnimationFrame(frame) }
+</script>
+</body>
+</html>
