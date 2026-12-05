@@ -14,7 +14,7 @@
     }
     .words.on { opacity: 1; }
     #line { font-size: 2rem; line-height: 1.3; }
-    #note { font-size: 1.1rem; color: #444; }
+    #note { font-size: 1.1rem; line-height: 1.6; color: #444; }
     #again { position: fixed; left: 50%; transform: translateX(-50%); opacity: 0; transition: opacity 1.2s ease; pointer-events: none; }
     #again.on { opacity: 1; pointer-events: auto; }
   </style>
@@ -22,8 +22,8 @@
 <body>
   <canvas id="stage"></canvas>
   <p class="words" id="line">You found someone.</p>
-  <p class="words" id="note">Soon you’ll learn their name.</p>
-  <button id="again">Play again</button>
+  <p class="words" id="note">Find them again in a new maze.<br>This time you may call out to each other.<br>Don’t look at each other’s screens.</p>
+  <button id="again">Ready</button>
   <div id="start" style="position: fixed; inset: 0; background: #f5f0e8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 32px; padding: 2rem; text-align: center">
     <p style="font-size: 2rem">Round 1</p>
     <p style="font-size: 1.1rem; color: #444; line-height: 1.5">Somewhere in here is someone else.<br>Watch what happens when you meet.</p>
@@ -123,7 +123,7 @@ function size() {
   padY = oy + side + (H - oy - side) / 2
   $('line').style.top = (H * 0.62) + 'px'
   $('note').style.top = (H * 0.62 + 64) + 'px'
-  $('again').style.top = (H * 0.62 + 130) + 'px'
+  $('again').style.top = (H * 0.62 + 170) + 'px'
 }
 addEventListener('resize', size)
 
@@ -133,6 +133,8 @@ const show = (id, on) => $(id).classList.toggle('on', on)
 function restart() {
   setup(); size(); t0 = performance.now(); buzzed = {}
   ;['line', 'note', 'again'].forEach(id => show(id, false))
+  $('line').textContent = 'You found someone.'
+  said = {}
 }
 $('again').onclick = restart
 
@@ -210,12 +212,25 @@ function frame(now) {
     ctx.globalAlpha = 1
   }
 
-  // words
+  // words: "You found someone." → their name (and yours) under the dots → Round 2 rules
   const done = HOLD + 3.9 + ORBIT
-  if (after > done + 0.6) show('line', true)
-  if (after > done + 2.4) show('note', true)
-  if (after > done + 4) show('again', true)
+  const once = (k, at, fn) => { if (after > done + at && !said[k]) { said[k] = true; fn() } }
+  once('found', 0.6, () => show('line', true))
+  once('fade', 3.4, () => show('line', false))
+  once('name', 4.6, () => { $('line').textContent = `Their name is ${PARTNER}.`; show('line', true) })
+  once('rules', 8.2, () => show('note', true))
+  once('ready', 10, () => show('again', true))
+  const nameA = seg(after, done + 4.6, done + 5.8), youA = seg(after, done + 5.6, done + 6.8)
+  if (nameA > 0) {
+    ctx.fillStyle = '#111'; ctx.textAlign = 'center'; ctx.font = '17px Georgia, serif'
+    ctx.globalAlpha = nameA; ctx.fillText(PARTNER, X(them[0]), Y(them[1]) + r + 26)
+    ctx.globalAlpha = youA * 0.75; ctx.fillText(YOU, X(you[0]), Y(you[1]) + r + 26)
+    ctx.globalAlpha = 1
+  }
 }
+let said = {}
+const PARTNER = new URLSearchParams(location.search).get('partner') || 'Sam'
+const YOU = new URLSearchParams(location.search).get('name') || 'you'
 
 restart()
 $('begin').onclick = () => { $('start').remove(); restart(); requestAnimationFrame(frame) }
