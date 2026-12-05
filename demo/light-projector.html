@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The way back (projector)</title>
+  <link rel="stylesheet" href="demo.css" />
+  <style>
+    html, body { overflow: hidden; background: #0c0c0e; }
+    #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    .demo-bar { justify-content: flex-end; }
+    .demo-bar .ghost { color: #8a8378; }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <div class="demo-bar">
+    <button class="ghost" id="fast">Demo: speed ×1</button>
+    <button class="ghost" id="restart">Demo: start again</button>
+    <a class="ghost btn" href="index.html">All demos</a>
+  </div>
+
+<script>
+// The big screen during "the way back": the whole night landscape at once.
+// Every phone's dot appears at the left when that person sets off (groups
+// finish talking at different times), rolls past the empty playground, and
+// gathers in the light on the right. Each arrival makes the light a little
+// brighter and wider. When everyone is home, the room is sent back to its seats.
+
+// ── Tuning ───────────────────────────────────────────────────────────
+const PEOPLE = 36            // how many phones (demo)
+const SPREAD = 45            // people set off over this many seconds
+const DUSK = [1.5, 9]        // day fades to night
+const R = 8                  // dot radius
+const G = 800                // ground line (on the 1920×1080 stage)
+const LIGHT = 1780           // where the light is
+
+// course (stage px): hill, trampoline, seesaw, hill
+const TR = { a: 560, b: 680, h: 36 }
+const SEE = { x: 900, h: 32, half: 120 }
+const MAX_TILT = Math.asin(SEE.h / SEE.half)
+
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
+const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1)
+const io = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2
+
+const cv = document.getElementById('stage'), ctx = cv.getContext('2d')
+let scale = 1
+function size() {
+  const dpr = devicePixelRatio || 1
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr
+  scale = Math.min(innerWidth / 1920, innerHeight / 1080)
+  const ox = (innerWidth - 1920 * scale) / 2, oy = (innerHeight - 1080 * scale) / 2
+  ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ox, dpr * oy)
+}
+addEventListener('resize', size); size()
+
+// ── Ground ───────────────────────────────────────────────────────────
+let tilt = -MAX_TILT
+function hill(x) {
+  let y = 0
+  if (x > 300 && x < 480) y -= 40 * Math.sin(Math.PI * (x - 300) / 180)
+  if (x > 1180 && x < 1400) y -= 28 * Math.sin(Math.PI * (x - 1180) / 220)
+  if (x > TR.a - 40 && x < TR.a) y -= TR.h * (x - TR.a + 40) / 40
+  if (x >= TR.a && x <= TR.b) y -= TR.h
+  if (x > TR.b && x < TR.b + 40) y -= TR.h * (1 - (x - TR.b) / 40)
+  return G + y
+}
+const plankY = x => G - SEE.h + (x - SEE.x) * Math.tan(tilt)
+function ground(x) {
+  const c = Math.cos(tilt) * SEE.half
+  return (x > SEE.x - c && x < SEE.x + c) ? Math.min(hill(x), plankY(x)) : hill(x)
+}
+
+// ── People ───────────────────────────────────────────────────────────
+let people, arrivals, glow, t0, last, speed = 1, clock = 0
+function reset() {
+  people = Array.from({ length: PEOPLE }, () => ({
+    start: DUSK[1] + Math.pow(Math.random(), 0.8) * SPREAD,
+    x: 60, speed: 55 + Math.random() * 45, rest: Math.random() * 10, phase: Math.random() * 6,
+    home: false, spot: -1,
+  }))
+  arrivals = 0; glow = 0; clock = 0; tilt = -MAX_TILT
+  last = performance.now()
+}
+// arrivals pile up in a little mound in the light, in the order they came
+function spot(k) {
+  let row = 0, n = 13
+  while (k >= n) { k -= n; row++; n-- }
+  return [LIGHT - (n - 1) * 9 + k * 18, G - R - row * 15]
+}
+document.getElementById('restart').onclick = reset
+document.getElementById('fast').onclick = (e) => { speed = speed === 1 ? 3 : 1; e.target.textContent = `Demo: speed ×${speed}` }
+
+function text(s, x, y, px, col, align = 'center') {
+  ctx.fillStyle = col; ctx.font = `${px}px Georgia, serif`; ctx.textAlign = align; ctx.fillText(s, x, y)
+}
+
+function frame(now) {
+  requestAnimationFrame(frame)
+  const dt = Math.min(0.05, (now - last) / 1000) * speed; last = now
+  clock += dt
+  const t = clock
+  const dusk = io(seg(t, ...DUSK))
+  const allHome = arrivals === PEOPLE
+  if (allHome && !people.doneAt) people.doneAt = t
+  const end = people.doneAt ? t - people.doneAt : -1
+
+  // move everyone
+  let left = 0, right = 0
+  for (const p of people) {
+    if (t < p.start) continue
+    if (!p.home) {
+      const pausing = Math.sin((t - p.start) * 0.5 + p.rest) > 0.92   // now and then someone lets go for a moment
+      if (!pausing) p.x += p.speed * dt
+      if (p.x >= LIGHT - 140) { p.home = true; p.spot = arrivals++ }
+      if (Math.abs(p.x - SEE.x) < SEE.half) p.x < SEE.x ? left++ : right++
+    }
+  }
+  const want = right > left ? MAX_TILT : left > right ? -MAX_TILT : tilt
+  tilt += (want - tilt) * Math.min(1, dt * 3)        // the seesaw tips toward whichever side has more
+  glow += (arrivals / PEOPLE - glow) * Math.min(1, dt * 1.2)
+
+  // sky
+  const c = (a, b) => Math.round(a + (b - a) * dusk)
+  ctx.fillStyle = `rgb(${c(245, 12)}, ${c(240, 12)}, ${c(232, 14)})`; ctx.fillRect(-2000, -2000, 6000, 6000)
+
+  // the light: grows with every arrival
+  const reach = 160 + 900 * glow, ly = G - 60
+  const g = ctx.createRadialGradient(LIGHT, ly, 0, LIGHT, ly, reach)
+  g.addColorStop(0, `rgba(255, 244, 214, ${(0.22 + 0.55 * glow) * dusk})`)
+  g.addColorStop(1, 'rgba(255, 244, 214, 0)')
+  ctx.fillStyle = g; ctx.fillRect(-2000, -2000, 6000, 6000)
+
+  // ground and the empty playground, thin lines
+  const ink = dusk > 0.5 ? 'rgba(245,240,232,0.55)' : '#111'
+  ctx.strokeStyle = ink; ctx.lineWidth = 1.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round'
+  ctx.beginPath(); ctx.moveTo(40, G)
+  for (let x = 40; x <= 1880; x += 4) {
+    const y = (x >= TR.a - 40 && x <= TR.b + 40) ? G : hill(x)
+    ctx.lineTo(x, y)
+  }
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.moveTo(TR.a + 10, G - TR.h); ctx.lineTo(TR.a + 10, G); ctx.moveTo(TR.b - 10, G - TR.h); ctx.lineTo(TR.b - 10, G)
+  ctx.moveTo(TR.a - 40, G); ctx.lineTo(TR.a, G - TR.h); ctx.moveTo(TR.b + 40, G); ctx.lineTo(TR.b, G - TR.h)
+  ctx.moveTo(SEE.x - 22, G); ctx.lineTo(SEE.x, G - SEE.h); ctx.lineTo(SEE.x + 22, G); ctx.closePath()
+  ctx.stroke()
+  ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(TR.a, G - TR.h); ctx.lineTo(TR.b, G - TR.h); ctx.stroke()
+  const px = Math.cos(tilt) * SEE.half, py = Math.sin(tilt) * SEE.half
+  ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(SEE.x - px, G - SEE.h - py); ctx.lineTo(SEE.x + px, G - SEE.h + py); ctx.stroke()
+
+  // everyone: white dots on the way (no names, no colours), resting in the light once home
+  const fadeOut = end > 0 ? 1 - io(seg(end, 9, 13)) : 1
+  for (const p of people) {
+    if (t < p.start) continue
+    let x, y
+    if (p.home) {
+      const [hx, hy] = spot(p.spot)
+      p.hx = p.hx === undefined ? p.x : p.hx + (hx - p.hx) * Math.min(1, dt * 2)
+      p.hy = p.hy === undefined ? ground(p.x) - R : p.hy + (hy - p.hy) * Math.min(1, dt * 2)
+      x = p.hx; y = p.hy
+    } else {
+      x = p.x; y = ground(x) - R
+      if (x >= TR.a && x <= TR.b) y -= 70 * Math.abs(Math.sin(Math.PI * (x - TR.a) / 60))   // two bounces
+      y -= 2 * Math.abs(Math.sin((t - p.start) * 4 + p.phase))
+    }
+    const appear = seg(t, p.start, p.start + 0.6)
+    ctx.globalAlpha = appear * (p.home ? 1 : 0.9)
+    ctx.fillStyle = dusk > 0.5 ? (p.home ? '#fff6dc' : '#f5f0e8') : '#111'
+    ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fill()
+    ctx.globalAlpha = 1
+  }
+
+  // after everyone is home: the landscape dims to almost nothing, only the light stays
+  if (end > 0) {
+    ctx.fillStyle = `rgba(12,12,14,${0.85 * io(seg(end, 9, 13))})`; ctx.fillRect(-2000, -2000, 6000, 6000)
+    ctx.globalAlpha = 0.8 * io(seg(end, 9, 13)); ctx.fillStyle = g; ctx.fillRect(-2000, -2000, 6000, 6000); ctx.globalAlpha = 1   // only the light stays
+  }
+
+  // words (white on the night, fading in and out)
+  const W = 'rgba(245,240,232,'
+  const line = (s, a, b) => { const k = Math.min(seg(t, a, a + 1.2), 1 - seg(t, b - 1.2, b)); if (k > 0) text(s, 960, 200, 56, W + k + ')') }
+  if (t < DUSK[0] + 6) { const k = Math.min(seg(t, 0.3, 1.5), 1 - seg(t, 6.3, 7.5)); text('It’s getting dark out.', 960, 200, 56, dusk > 0.5 ? W + k + ')' : `rgba(17,17,17,${k})`) }
+  line('Everyone is finding their way back to the light.', 8.5, 16)
+  if (arrivals > 0 && end < 0) text(arrivals === 1 ? 'One person has found the light.' : `${arrivals} people have found the light.`, 960, 940, 32, W + '0.7)')
+  if (end >= 0) {
+    const k = (a, b) => Math.min(seg(end, a, a + 1.2), 1 - seg(end, b - 1.2, b))
+    if (end < 8) text('Everyone made it back.', 960, 200, 56, W + k(0.5, 8) + ')')
+    if (end > 8) text('Go back to your seat.', 960, 200, 56, W + seg(end, 8, 9.2) + ')')
+    if (end > 13) text('Look around. Who is next to you now?', 960, 940, 36, W + (0.8 * seg(end, 13, 14.5)) + ')')
+  }
+}
+reset(); t0 = performance.now(); requestAnimationFrame(frame)
+</script>
+</body>
+</html>
