@@ -99,8 +99,8 @@ Every tunable number is in `src/config.js`:
 - `mazeSizes`, `maxGroup`, `mergeWaitSeconds`: maze sizes, group size, waiting time
 - `ballSize`, `speed`: ball size and top speed (in maze cells)
 - `pairColours`: the six colors a pair can choose from
-- `duskSeconds` (6): how long the big maze's intro takes to fade to dark (phone and projector)
-- `finalGrid` (35), `finalViewCells` (9), `finalHoleRadius` (0.4), `finalWriteHz` (8): the big maze's size, how much of it a phone shows, how close to the center counts as out, and how often phones update the projector
+- The way back's feel (speed, trampoline bounce, how long night takes to fall) is at the top of `src/scenes/light.js`; each scene's timing is at the top of its own file in `src/scenes/`
+- `duskSeconds`, `finalGrid`, `finalViewCells`, `finalHoleRadius`, `finalWriteHz`: left over from the old big maze, no longer used
 - `battleEnabled` (false): switch the old battle (and finale) back on
 - `showPeacefulInFinale` (true): include peaceful groups in the finale
 - `trailDelaySeconds` (10), `trailLagSeconds` (1.5), `trailLengthSeconds` (2.5): the Round 1 trail: when it starts, how far behind the partner it runs, and how long it is
@@ -121,10 +121,11 @@ Open `backstage.html` on a second laptop. Rounds still run by themselves inside 
 3. **Press Start.** Everyone at the gate is paired.
 4. **Late arrivals** appear under *Holding*. Press **Let in** next to a name, or **Let everyone in**.
 
-5. **At the end**, press **Open the big maze**. Groups waiting for it go in, and the laptop page switches straight from the QR code to the big maze, with everyone's dot. **Close the big maze** switches the laptop page back to the QR code (opening it again reuses the same maze).
+5. **At the end**, press **Open the way back**. Groups waiting for it ("Night is coming. Stay with your group for now.") set off, and the laptop page switches from the QR code to the night landscape, with everyone's dot. Groups that finish talking later go straight in. **Close the way back** switches the laptop page back to the QR code.
+6. **The ending** (everyone rises as stars, then "Go back to your seat.") starts by itself once everyone on the way back has arrived and nobody is still playing or waiting anywhere else for 5 seconds. Press **Everyone is home** to start it yourself, for example if someone's phone died on the road. It stays on the night sky until you press **Reset session**.
 
 **What you can see:**
-- **Header**: whether the session is open, and the big maze: "Big maze open: 12 in, 3 out." (players inside, and players who have reached the hole).
+- **Header**: whether the session is open, and the way back: "The way back is open: 12 on the road, 3 home."
 - **Lobby**: Holding, the person waiting for a partner, people left *alone* when their partner left, pairs waiting to merge and teams waiting for a battle (each with its 60-second countdown).
 - **Rooms**: one row per group: names (● connected, ○ dropped out; battle dots in each player's current team colour, with "(was Red)" after anyone who changed team), the round, what they're doing (getting ready 2/4, playing, found, waiting), and how long they've been in this round.
 
@@ -143,7 +144,7 @@ Buttons on each row:
 
 ### The Finale (switched off with the battle)
 
-This only applies while the battle is switched on; otherwise its buttons are hidden and the big maze takes its place on the projector.
+This only applies while the battle is switched on; otherwise its buttons are hidden and the way back takes its place on the projector.
 
 Every battle is recorded as it's played: each player's path (about 4 points a second), their name, the team they started on, and where and when they changed team. Groups that end peacefully (no other team came) are recorded from their Round 3. Recordings belong to the session, not the room, so they survive after rooms are deleted. **Reset session** clears them.
 
@@ -161,7 +162,7 @@ If more games finish while it's showing, their tiles appear straight away. Nothi
 
 ## Visual Language
 
-Like a Kindle: black on off-white (`#f5f0e8`), Georgia serif only, thin lines, large type, lots of whitespace. No color (except the Red and Blue team colours in the battle), gradients, shadows or animation (except the balls rolling through the laptop page's background maze, and the big maze at the end: it fades slowly to night and is drawn white on black). Changes happen instantly, like an e-ink refresh. Designed for a phone in portrait first.
+Like a Kindle: black on off-white (`#f5f0e8`), Georgia serif only, thin lines, large type, lots of whitespace. No color (except each pair's chosen color, and Red and Blue in the battle) and no shadows. Inside the mazes, changes happen instantly, like an e-ink refresh. The story moments between rounds are cinematic: words fade in and out, dots breathe, hop and roll, and the way back is a night scene with a soft glow and stars. Designed for a phone in portrait first.
 
 ---
 
@@ -223,7 +224,7 @@ To watch a session live, open the Firebase console → **Realtime Database → D
 /lobby/people/{uid}         people not in a room: name, since (+ alone, or let / room from backstage)
 /lobby/rooms/{roomId}       list of rooms, so backstage can find them
 /lobby/session/showFinale   true while the laptop page shows the finale
-/lobby/session/final        the big maze: open, roomId, seed, grid, at (set by backstage)
+/lobby/session/final        the way back: open, roomId, seed, grid, at, home (set by backstage)
 /lobby/finale/{gameId}      one recorded game, kept all session (Reset clears it):
   kind                      "battle" or "peace"
   seed, grid                to redraw its maze
@@ -251,8 +252,8 @@ To watch a session live, open the Firebase console → **Realtime Database → D
   players/{uid}/colour, pair, colourReady   the pair's chosen color, and which pair they came from
   players/{uid}/discussed   true once they've tapped "We're done discussing."
 
-/rooms/{bigMazeRoomId}/players/{uid}   the big maze: name, colour, x, y, done, gone
-                            (each phone writes only its own; only the projector reads them all)
+/rooms/{wayBackRoomId}/players/{uid}   the way back: name, colour, x (place on the road), done, doneAt, gone
+                            (each phone writes only its own; phones and the projector read them all)
   removed/{uid}             true if backstage removed that player
 ```
 
@@ -298,7 +299,7 @@ src/
 ## Status
 
 **Built and checked**
-- Laptop QR page, phone game and solo demo, all running with no build step
+- Laptop page (title, film, QR), phone game and solo demo, all running with no build step
 - Rounds 1–3 with pairs merging into groups of 4, mazes growing 12 → 15
 - Round 4 battle (team changes, no knockouts), 4 vs 4 on an 18×18 maze: tested end to end with 8 simulated phones against the real Firebase.
   - A lone Red charging at 6.3 cells/s into a still Blue with 2 Blues nearby joined Blue (numbers beat speed), saw "You're on Blue now." and kept playing in blue on every phone.
@@ -311,11 +312,12 @@ src/
 - Finale: a real game recorded from two phones (a pair that ended peacefully: about 4 points a second per player, "Found each other."), plus sample battles written in exactly the phones' format (several team changes, one ended from backstage as "Mostly Red."). Checked at 1, 2, 3, 4 and 5 games on a 1440×900 screen: tiles fit (1, 2, 3, 2 and 3 columns), every team-change ring sits where a path turns from one colour to the other, new games appear while it's showing, Hide brings back the QR code, and Reset clears it all. **Not tested end to end:** a live 8-phone battle being recorded (Firebase was refusing new test accounts at the time). That code works the same way as the peaceful recording, and it can't stop the game if something goes wrong.
 - Screen-on (wake lock): asked for after the first tap, asked again when the page comes back into view, and no errors on a browser without it.
 - Phone screens checked at iPhone 14 and iPhone SE sizes: name screen with its hint, Round 1 brief, battle rules and a waiting screen all fit.
+- Cinematic story (Dec 2026): the opening film, arrivals on the QR screen, the dot's birth and waking, the meeting, the color bloom, becoming four, the question circle and the way back to the light. Tested end to end with 4 simulated phones, the dashboard and the projector against the real Firebase: Reset, Start, pairing, both pairs meeting, choosing a color, merging into a group of 4, Round 3, the question, Open the way back, everyone rolling to the light, and the ending starting by itself with everyone rising as stars. No errors. Each scene was also checked at phone size. **Not yet tried on real phones or a real projector.**
 - Backstage dashboard: tested with 8 simulated phones against the real Firebase. The gate held everyone until Start, Start paired them (odd one out waited), late arrivals sat in Holding until let in, and Let everyone in, Pair now, End round (finding and battle), Merge now, Remove, Move here, Send on now, Battle now and Reset all worked. Begin again leads to Holding, and the laptop's live line counted correctly. A separate run without the dashboard (two pairs merging by themselves, then the peaceful ending) still worked as before.
 
 ### What's Left
 
-1. **Play it with real phones:** 2, then 4, then the big maze with everyone.
+1. **Play it with real phones:** 2, then 4, then the way back with everyone, with the projector showing the film and the QR screen.
 2. **Artistic decisions:**
    - Wording of every screen, especially the battle rules and its ending.
    - Round 1 trail timing: `trailDelaySeconds`, `trailLagSeconds`, `trailLengthSeconds`.
@@ -323,13 +325,13 @@ src/
    - Maze sizes (`mazeSizes` in `src/config.js`).
    - Is 60 seconds the right wait for another group or team (`mergeWaitSeconds`)?
    - Team colours (`red`, `blue` in `src/config.js`).
-3. **Try the dashboard once with real phones** before the class, including Reset and Open the big maze.
+3. **Try the dashboard once with real phones** before the class, including Reset, Open the way back and Everyone is home.
 
 ### Things to Know on the Day
 - Press **Reset session** backstage before people arrive, then **Start** when you're ready.
 - If a phone locks or switches apps mid-game, its connection may drop. The group carries on without them, and the phone rejoins if it reconnects in time. Ask players to keep the game open.
 - With an odd number of players, one person waits until someone new scans.
 - Many groups can play at once, each in its own private maze. Firebase's free plan allows 100 phones connected at once.
-- Groups finish at different times. Watch the dashboard: groups show "Talking (2/4 done)" and then disappear from Rooms once they're waiting for the big maze. Press **Open the big maze** when most groups are waiting; anyone still talking goes straight in when they finish. If a group is stuck in Round 3, **End round** counts it as found.
+- Groups finish at different times. Watch the dashboard: groups show "Talking (2/4 done)" and then disappear from Rooms once they're waiting for the way back. Press **Open the way back** when most groups are waiting; anyone still talking goes straight in when they finish. If a group is stuck in Round 3, **End round** counts it as found.
 - Firebase limits how many new anonymous sign-ins can come from one internet address in a short time. A class is nowhere near it, but heavy automated testing can hit it (phones then show "Could not connect."); it clears on its own.
 - **After any update, hard-reload the dashboard and the projector page** with Cmd+Shift+R (Ctrl+Shift+R on Windows). GitHub Pages lets browsers keep files for 10 minutes, so a page that was already open (or a normal reload) can keep running the old version. The dashboard shows its version in the header and, every 30 seconds, checks the live site: if a newer version is out, a banner says so. Phones: have people refresh or rescan.
