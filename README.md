@@ -26,7 +26,7 @@ The mazes grow as more people share them: 12×12 for 2, 15×15 for 4. Many group
 
 The QR code always points at `phone.html` on whatever site the laptop page is open on, so it never needs updating.
 
-**The laptop page** opens on a title card. Press **Begin** to play the opening film (about 1½ minutes); it ends on the QR code. Add `?qr` to the address to go straight to the QR code. Move the mouse to show small controls in the bottom right: back/forward 10 seconds, pause, skip to the QR code, or play the opening again (space and the arrow keys work during the film too). Everyone who has typed their name rolls in along the bottom with their name and sleeps until they're let in. When backstage opens **the way back**, the page switches to the night landscape on its own.
+**The laptop page** opens on a title card. Press **Begin** to play the opening film (about 1½ minutes); it ends on the QR code. Add `?qr` to the address to go straight to the QR code. The laptop page has no buttons of its own: the film is controlled from the dashboard (play, pause, back/forward 10 seconds, skip to the QR code, back to the title card). Space and the arrow keys on the projector laptop still work as a backup. Everyone who has typed their name rolls in along the bottom with their name and sleeps until they're let in. When backstage opens **the way back**, the page switches to the night landscape on its own.
 
 **Editing the laptop page:**
 - `TITLE`, `SUBTITLE` at the top of `src/screens/display.js`: the title card (`SUBTITLE` is empty, so there's no smaller line; type one in to add it).
@@ -54,9 +54,9 @@ The maze QR keeps the three big corner squares and the small alignment square so
 12. **Becoming four.** The other pair rolls in from the edge as rings, with their names: *"Noor and Leo are joining you."* The four huddle, a maze grows up around them, and everyone is lifted to a different corner; the others vanish, your partner stays. Then Round 3's rules and Ready. (A pair nobody joined within 60 seconds just sees the maze grow around the two of them.)
 13. **The maze (Round 3).** Your partner is always visible in your color; the other pair appears as rings once you bump into them. **"You found each other."** *"Now go and find Noor and Leo in the room. Sit together."*
 14. **The question.** The group's dots sit in a small circle and hop now and then, as if taking turns to speak: *"Talk together." "What is something you are searching for in your own life right now? Does it feel like a maze to you?"* → **"We're done discussing."** → *"Waiting for your group."*
-15. **"Night is coming. Stay with your group for now."** The screen dims a little, until you press **Open the way back** on the dashboard. Groups that finish talking after it's open go straight in.
+15. **"Night is coming. Stay with your group for now."** The screen dims a little, until you press **Send everyone into the night** on the dashboard. Groups that finish talking after it's open go straight in.
 16. **The way back.** The phone fades to night: *"It's getting dark out." "Find your way to the light."* Hold anywhere on the screen to roll. You pass the empty trampoline and seesaw: *"Your friends seem to be gone."* Other dots roll along with you as grey rings with no names: *"You don't recognize anyone around you anymore." "That's all right. Keep going toward the light."* Every person who arrives makes the light brighter. When you arrive: *"You made it." "Your light helps the others find their way."* The projector shows the whole landscape with everyone's dot and *"N people have found the light."*
-17. **Everyone is home.** When everyone on the way back has arrived and nobody is still playing or waiting anywhere else, the dashboard sends the ending by itself after 5 seconds (or press **Everyone is home**). The light flares, every dot rises into the sky as a star (yours a little brighter), *"Everyone made it back."* → *"Go back to your seat."* → *"Look around. Who is next to you now?"*
+17. **Everyone is home.** When everyone on the way back has arrived and nobody is still playing or waiting anywhere else, the dashboard sends the ending by itself after 5 seconds (or press **Do it now** in step 5 of the dashboard). The light flares, every dot rises into the sky as a star (yours a little brighter), *"Everyone made it back."* → *"Go back to your seat."* → *"Look around. Who is next to you now?"*
 
 **How groups grow:** after Round 2, a pair joins the longest-waiting other pair to make a group of 4. If nobody is ready within **60 seconds**, the pair carries on to Round 3 as a pair.
 
@@ -116,16 +116,16 @@ Every tunable number is in `src/config.js`:
 
 Open `backstage.html` on a second laptop. Rounds still run by themselves inside each group; the dashboard is for starting, watching and fixing. It redraws once a second. There's no password, so just don't share the address.
 
-1. **Before the class:** press **Reset session** (it asks you to click **Confirm reset**). This clears every room and puts the gate back up.
-2. **People scan in** and wait at the gate. They're listed under *At the gate*.
-3. **Press Start.** Everyone at the gate is paired.
-4. **Late arrivals** appear under *Holding*. Press **Let in** next to a name, or **Let everyone in**.
+The top of the dashboard is **the show, in order**: five numbered steps, each with a line saying what's happening now and a plain explanation. The step you're on is highlighted.
 
-5. **At the end**, press **Open the way back**. Groups waiting for it ("Night is coming. Stay with your group for now.") set off, and the laptop page switches from the QR code to the night landscape, with everyone's dot. Groups that finish talking later go straight in. **Close the way back** switches the laptop page back to the QR code.
-6. **The ending** (everyone rises as stars, then "Go back to your seat.") starts by itself once everyone on the way back has arrived and nobody is still playing or waiting anywhere else for 5 seconds. Press **Everyone is home** to start it yourself, for example if someone's phone died on the road. It stays on the night sky until you press **Reset session**.
+1. **Reset session** (click twice to confirm). Clears everything from last time; every open phone goes back to the beginning.
+2. **The opening film.** Buttons: *Play the opening from the start*, *Pause* / *Carry on playing*, *Back 10 s*, *Forward 10 s*, *Skip to the QR code*, *Back to the title card*. The status line says what the projector is showing ("Playing the film: 0:42 of 1:36"), or that the projector page isn't open.
+3. **Start.** People who scan in wait at the gate (listed under *At the gate*). Press Start when most are in: everyone is paired and Round 1 begins. Later arrivals wait under *Scanned in after Start*: press **Let in** next to a name, or **Let everyone in**.
+4. **Send everyone into the night** (the ending). Press it when most groups have finished talking. Every phone goes dark and each person rolls toward the light; the laptop page switches from the QR code to the night landscape with everyone's dot. Groups still talking join when they finish. *Undo: put the QR code back on the projector* takes it back off.
+5. **Everyone rises as stars** (then "Go back to your seat."). Starts by itself once everyone has reached the light and nobody is still playing or waiting anywhere else for 5 seconds. Press **Do it now** if, say, someone's phone died on the road. It stays on the night sky until you press **Reset session**.
 
 **What you can see:**
-- **Header**: whether the session is open, and the way back: "The way back is open: 12 on the road, 3 home."
+- **The steps**: what the projector shows, whether the game has started, and the ending: "Happening now: 12 on their way, 3 reached the light."
 - **Lobby**: Holding, the person waiting for a partner, people left *alone* when their partner left, pairs waiting to merge and teams waiting for a battle (each with its 60-second countdown).
 - **Rooms**: one row per group: names (● connected, ○ dropped out; battle dots in each player's current team colour, with "(was Red)" after anyone who changed team), the round, what they're doing (getting ready 2/4, playing, found, waiting), and how long they've been in this round.
 
@@ -133,13 +133,13 @@ Open `backstage.html` on a second laptop. Rounds still run by themselves inside 
 
 | Button | Tick | What happens |
 |---|---|---|
-| **Pair now** | two people (gate, Holding, alone, or waiting for a partner) | They start Round 1 together. |
-| **Merge now** | two pairs in Round 2 or 3 | They become a group of 4 in Round 3. |
-| **Move here** | someone alone + a pair or group | They join it. If the group is waiting between rounds, they wait with them. |
+| **Pair these two people** | two people (gate, Holding, alone, or waiting for a partner) | They start Round 1 together. |
+| **Join these two pairs** | two pairs in Round 2 or 3 | They become a group of 4 in Round 3. |
+| **Put them in this group** | someone alone + a pair or group | They join it. If the group is waiting between rounds, they wait with them. |
 
 Buttons on each row:
-- **Send on now** (lobby): a pair waiting to merge carries on to Round 3, or a team waiting for a battle gets the peaceful ending, without waiting out the 60 seconds.
-- **End round** (room): a finding round counts as found; a battle ends as it stands ("Mostly Blue." / "Mostly Red.", or "Half Red, half Blue." if even).
+- **Stop waiting** (lobby): a pair waiting to merge carries on to Round 3, or a team waiting for a battle gets the peaceful ending, without waiting out the 60 seconds.
+- **End this round** (room): a finding round counts as found; a battle ends as it stands ("Mostly Blue." / "Mostly Red.", or "Half Red, half Blue." if even).
 - **Remove** (next to a ○): takes someone who dropped out out of their room for good.
 
 ### The Finale (switched off with the battle)
@@ -325,13 +325,13 @@ src/
    - Maze sizes (`mazeSizes` in `src/config.js`).
    - Is 60 seconds the right wait for another group or team (`mergeWaitSeconds`)?
    - Team colours (`red`, `blue` in `src/config.js`).
-3. **Try the dashboard once with real phones** before the class, including Reset, Open the way back and Everyone is home.
+3. **Try the dashboard once with real phones** before the class, including Reset, the film buttons, Send everyone into the night and Do it now.
 
 ### Things to Know on the Day
 - Press **Reset session** backstage before people arrive, then **Start** when you're ready.
 - If a phone locks or switches apps mid-game, its connection may drop. The group carries on without them, and the phone rejoins if it reconnects in time. Ask players to keep the game open.
 - With an odd number of players, one person waits until someone new scans.
 - Many groups can play at once, each in its own private maze. Firebase's free plan allows 100 phones connected at once.
-- Groups finish at different times. Watch the dashboard: groups show "Talking (2/4 done)" and then disappear from Rooms once they're waiting for the way back. Press **Open the way back** when most groups are waiting; anyone still talking goes straight in when they finish. If a group is stuck in Round 3, **End round** counts it as found.
+- Groups finish at different times. Watch the dashboard: groups show "Talking (2/4 done)" and then disappear from Rooms once they're waiting for the way back. Press **Send everyone into the night** when most groups are waiting; anyone still talking goes straight in when they finish. If a group is stuck in Round 3, **End this round** counts it as found.
 - Firebase limits how many new anonymous sign-ins can come from one internet address in a short time. A class is nowhere near it, but heavy automated testing can hit it (phones then show "Could not connect."); it clears on its own.
 - **After any update, hard-reload the dashboard and the projector page** with Cmd+Shift+R (Ctrl+Shift+R on Windows). GitHub Pages lets browsers keep files for 10 minutes, so a page that was already open (or a normal reload) can keep running the old version. The dashboard shows its version in the header and, every 30 seconds, checks the live site: if a newer version is out, a banner says so. Phones: have people refresh or rescan.

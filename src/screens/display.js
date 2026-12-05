@@ -7,8 +7,8 @@
 //   → when backstage opens the way back: the night landscape with everyone's
 //     dot heading for the light, and the stars at the end (src/projector/light.js)
 //
-// index.html?qr skips straight to the QR screen. Moving the mouse shows small
-// controls (bottom right): skip the film, or play the opening again.
+// index.html?qr skips straight to the QR screen. The film is started, paused,
+// skipped and replayed from the dashboard (backstage.html); this page stays clean.
 //
 // Where the QR points:
 //   1. index.html?url=https://example.com/phone.html → that exact address (override)
@@ -148,34 +148,28 @@ function setMode(mode) {
   if (mode === 'film') { V.filmT = 0; V.paused = false }
   if (mode === 'qr') V.qrSince = performance.now()
   card.style.display = mode === 'title' && !lightOpen() ? '' : 'none'
-  controlsText()
+  reportState()
 }
 
-// Small controls, shown while the mouse moves
-const controls = document.getElementById('controls')
-let controlsTimer = null
-window.addEventListener('mousemove', () => {
-  controls.classList.add('on')
-  clearTimeout(controlsTimer)
-  controlsTimer = setTimeout(() => controls.classList.remove('on'), 3000)
-})
-controls.querySelector('[data-act=back]').addEventListener('click', () => { V.filmT = Math.max(0, V.filmT - 10) })
-controls.querySelector('[data-act=pause]').addEventListener('click', () => { V.paused = !V.paused; controlsText() })
-controls.querySelector('[data-act=fwd]').addEventListener('click', () => { V.filmT = Math.min(FILM_END, V.filmT + 10) })
-controls.querySelector('[data-act=skip]').addEventListener('click', () => setMode('qr'))
-controls.querySelector('[data-act=opening]').addEventListener('click', () => setMode('title'))
-function controlsText() {
-  const film = V.mode === 'film'
-  for (const act of ['back', 'pause', 'fwd', 'skip']) controls.querySelector(`[data-act=${act}]`).style.display = film ? '' : 'none'
-  controls.querySelector('[data-act=pause]').textContent = V.paused ? 'Play' : 'Pause'
-  controls.querySelector('[data-act=opening]').style.display = V.mode === 'qr' ? '' : 'none'
+// The film is run from the dashboard (backstage.html): it writes a command
+// to /lobby/projector/cmd and this page follows it, then reports what it's
+// showing to /lobby/projector/state. The keyboard works here too, as a backup:
+// space = pause, arrows = back / forward 10 seconds.
+const COMMANDS = {
+  play:    () => setMode('film'),
+  pause:   () => { if (V.mode === 'film') V.paused = !V.paused },
+  back:    () => { if (V.mode === 'film') V.filmT = Math.max(0, V.filmT - 10) },
+  forward: () => { if (V.mode === 'film') V.filmT = Math.min(FILM_END, V.filmT + 10) },
+  qr:      () => setMode('qr'),
+  title:   () => setMode('title'),
 }
 window.addEventListener('keydown', (e) => {
   if (V.mode !== 'film') return
-  if (e.key === ' ') { V.paused = !V.paused; controlsText(); e.preventDefault() }
-  if (e.key === 'ArrowRight') V.filmT = Math.min(FILM_END, V.filmT + 10)
-  if (e.key === 'ArrowLeft') V.filmT = Math.max(0, V.filmT - 10)
+  if (e.key === ' ') { COMMANDS.pause(); e.preventDefault() }
+  if (e.key === 'ArrowRight') COMMANDS.forward()
+  if (e.key === 'ArrowLeft') COMMANDS.back()
 })
+let reportState = () => {}
 
 const lightOpen = () => !!V.final?.open
 
@@ -207,7 +201,7 @@ function frame(now) {
 async function watchLive() {
   try {
     const { db, signIn } = await import('../firebase.js')
-    const { ref, onValue } = await import('firebase/database')
+    const { ref, onValue, set, serverTimestamp } = await import('firebase/database')
     await signIn()
 
     // Everyone who has typed their name and isn't playing yet
@@ -224,6 +218,31 @@ async function watchLive() {
     }
     onValue(ref(db, 'lobby/waiting'), (snap) => { waiting = snap.val(); update() })
     onValue(ref(db, 'lobby/people'), (snap) => { people = snap.val(); update() })
+
+    // Film commands from the dashboard (ignore the one already there on load)
+    let lastCmd
+    onValue(ref(db, 'lobby/projector/cmd'), (snap) => {
+      const c = snap.val()
+      const id = c?.id ?? null
+      if (lastCmd === undefined) { lastCmd = id; return }
+      if (id === lastCmd) return
+      lastCmd = id
+      COMMANDS[c?.name]?.()
+      reportState()
+    })
+    // Tell the dashboard what's showing (every 2 s, and at once on a change)
+    let lastReport = 0
+    reportState = () => {
+      lastReport = performance.now()
+      set(ref(db, 'lobby/projector/state'), {
+        mode: lightOpen() ? 'light' : V.mode,
+        t: Math.floor(V.filmT),
+        paused: V.paused,
+        at: serverTimestamp(),
+      }).catch(() => {})
+    }
+    setInterval(() => { if (performance.now() - lastReport > 1900) reportState() }, 1000)
+    reportState()
 
     onValue(ref(db, 'lobby/session/showFinale'), (snap) => { finale.show = !!snap.val(); showFinale() })
     onValue(ref(db, 'lobby/finale'), (snap) => { finale.games = snap.val() || {}; showFinale() })

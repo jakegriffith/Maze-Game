@@ -72,6 +72,21 @@
     button:disabled:active { background: none; color: #bbb; }
     button.big { font-size: 1rem; padding: 8px 22px; }
 
+    /* The show, step by step */
+    .steps { list-style: none; counter-reset: step; display: flex; flex-direction: column; gap: 4px; }
+    .steps > li { counter-increment: step; padding: 14px 18px 14px 52px; position: relative; border-left: 1px solid #bbb; }
+    .steps > li::before { content: counter(step); position: absolute; left: 18px; top: 13px; font-size: 1.3rem; color: #888; }
+    .steps > li.now { border-left: 4px solid #111; background: #ece5d8; }
+    .steps > li.now::before { color: #111; }
+    .steps > li.done { color: #777; }
+    .steps > li.done button { border-color: #999; color: #777; }
+    .step-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .step-name { font-size: 1.15rem; }
+    .steps .status { margin-top: 6px; font-style: italic; }
+    .steps .explain { margin-top: 6px; font-size: 0.92rem; color: #555; max-width: 780px; }
+    .steps .buttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .toolbar-title { font-size: 1rem; }
+
     input[type=checkbox] {
       appearance: none;
       width: 15px;

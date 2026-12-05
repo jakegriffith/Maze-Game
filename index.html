@@ -49,16 +49,6 @@
     }
     #title-card button:active { background: #111; color: #f5f0e8; }
 
-    /* Small controls, bottom right, shown while the mouse moves */
-    #controls {
-      position: fixed; right: 20px; bottom: 16px; display: flex; gap: 8px; z-index: 3;
-      opacity: 0; transition: opacity 0.4s; pointer-events: none;
-    }
-    #controls.on { opacity: 1; pointer-events: auto; }
-    #controls button {
-      min-width: 44px; height: 40px; padding: 0 14px; border: 1px solid #6b655c; background: rgba(245,240,232,0.9);
-      color: #6b655c; font: 15px Georgia, serif; cursor: pointer;
-    }
     #finale { position: fixed; inset: 0; z-index: 4; background: #f5f0e8; }
 
     /* Finale: one tile per game, sized in JS to fit */
@@ -86,13 +76,6 @@
     <h1 class="title"></h1>
     <p class="subtitle"></p>
     <button></button>
-  </div>
-  <div id="controls">
-    <button data-act="back" aria-label="Back 10 seconds">−10 s</button>
-    <button data-act="pause">Pause</button>
-    <button data-act="fwd" aria-label="Forward 10 seconds">+10 s</button>
-    <button data-act="skip">Skip to the QR code</button>
-    <button data-act="opening">Play the opening again</button>
   </div>
   <div id="finale" style="display:none"></div>
   <script type="module" src="src/screens/display.js"></script>

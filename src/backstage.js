@@ -40,7 +40,7 @@ async function start() {
   onValue(ref(db, '.info/serverTimeOffset'), (snap) => { S.offset = snap.val() || 0 })
   // Each part of /lobby separately, leaving out the finale recordings
   // (only their count is needed here)
-  for (const part of ['session', 'people', 'waiting', 'groups', 'battles', 'rooms']) {
+  for (const part of ['session', 'people', 'waiting', 'groups', 'battles', 'rooms', 'projector']) {
     onValue(ref(db, `lobby/${part}`), (snap) => {
       S.lobby[part] = snap.val()
       if (part === 'rooms') watchRooms(Object.keys(S.lobby.rooms || {}))
@@ -229,15 +229,30 @@ function render() {
   const sel = selection()
   const confirming = Date.now() < S.confirmUntil
 
-  const sessionText = ses?.open
-    ? `Open since ${ses.startedAt ? timeOfDay(ses.startedAt) : '…'}.`
-    : 'Not started. People who scan wait at the gate.'
   const fin = ses?.final
-  const bigMazeText = fin?.roomId
-    ? `The way back is ${fin.open ? 'open' : 'closed'}: ${S.bigMaze.in} on the road, ${S.bigMaze.out} home.` +
-      (fin.home ? ' Everyone is home: the ending is playing.' : '')
-    : 'The way back is not open yet. Open it when the first groups have finished talking.'
   autoHome(fin)
+  const wayBackText = !fin?.open
+    ? (fin?.roomId ? 'Closed (the projector shows the QR code).' : 'Not yet.')
+    : `Happening now: ${S.bigMaze.in} on their way, ${S.bigMaze.out} reached the light.`
+  const starsText = fin?.home ? 'Playing now.' : 'Not yet.'
+  const waitingToStart = ppl.gate.length + ppl.holding.length
+  const startText = ses?.open
+    ? `Started at ${ses.startedAt ? timeOfDay(ses.startedAt) : '…'}.`
+    : `Not started. ${waitingToStart === 0 ? 'No one has scanned in yet.' : waitingToStart === 1 ? '1 person is waiting.' : `${waitingToStart} people are waiting.`}`
+
+  // What the projector page is showing (it reports every 2 s)
+  const proj = S.lobby.projector?.state
+  const projAlive = proj && proj.at && Date.now() + S.offset - proj.at < 6000
+  const film = projAlive && proj.mode === 'film'
+  const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+  const projectorText = !projAlive ? 'The projector page (index.html) isn’t open, or can’t connect.' :
+    proj.mode === 'title' ? 'The projector shows the title card. Press Play, or Begin on the projector.' :
+    proj.mode === 'film'  ? `${proj.paused ? 'Paused' : 'Playing the film'}: ${mmss(proj.t)} of 1:36.` :
+    proj.mode === 'qr'    ? 'The projector shows the QR code.' :
+                            'The projector shows the way back to the light.'
+  // Which step is next (highlighted)
+  const step = fin?.home ? 5 : fin?.open ? 5 : ses?.open ? 4 : (projAlive && proj.mode === 'qr') ? 3 : 2
+  const stepClass = (n) => (n === step ? 'now' : n < step ? 'done' : '')
   const finaleText = `Finale: ${S.finale.done} game${S.finale.done === 1 ? '' : 's'} recorded` +
     (S.finale.games > S.finale.done ? `, ${S.finale.games - S.finale.done} still playing` : '') +
     (ses?.showFinale ? '. Showing on the laptop page.' : '.')
@@ -255,7 +270,7 @@ function render() {
       return `<div class="row">
         <span>${esc(room ? roomLabel(room) : '…')}</span>
         <span class="num">${left > 0 ? clock(left) : 'any moment'}</span>
-        <button data-act="sendon" data-queue="${queue}" data-id="${esc(id)}">Send on now</button>
+        <button data-act="sendon" data-queue="${queue}" data-id="${esc(id)}" title="Stop waiting and carry on without another pair">Stop waiting</button>
       </div>`
     }).join('')
   }
@@ -305,7 +320,7 @@ function render() {
       <td>${round}</td>
       <td>${status}</td>
       <td class="num">${since ? clock(Date.now() - since) : ''}</td>
-      <td>${finished ? '' : `<button data-act="end" data-id="${esc(id)}">End round</button>`}</td>
+      <td>${finished ? '' : `<button data-act="end" data-id="${esc(id)}" title="For a group that's stuck: counts them as having found each other">End this round</button>`}</td>
     </tr>`
   }).join('')
 
@@ -316,44 +331,78 @@ function render() {
     <header>
       <h1>Backstage</h1>
       <span class="version">Version ${esc(config.version)}</span>
-      <p class="session">${esc(sessionText)}<br>${esc(config.battleEnabled ? finaleText : bigMazeText)}</p>
-      ${ses?.open ? '' : '<button class="big" data-act="start">Start</button>'}
-      ${fin?.open
-        ? '<button class="big" data-act="closefinal">Close the way back</button>'
-        : '<button class="big" data-act="openfinal">Open the way back</button>'}
-      ${fin?.open && !fin.home && S.bigMaze.out > 0 ? '<button class="big" data-act="home">Everyone is home</button>' : ''}
-      ${!config.battleEnabled ? '' : ses?.showFinale
-        ? '<button class="big" data-act="hidefinale">Hide finale</button>'
-        : '<button class="big" data-act="showfinale">Show finale</button>'}
-      <button class="big" data-act="reset">${confirming ? 'Confirm reset' : 'Reset session'}</button>
     </header>
 
+    <h2>The show, in order</h2>
+    <ol class="steps">
+      <li class="${stepClass(1)}">
+        <div class="step-head"><span class="step-name">Before anyone arrives: clear the last session</span>
+          <button class="big" data-act="reset">${confirming ? 'Click again to confirm' : 'Reset session'}</button></div>
+        <p class="explain">Clears everything left from last time (rehearsals included). Every phone that's open goes back to the beginning.</p>
+      </li>
+      <li class="${stepClass(2)}">
+        <div class="step-head"><span class="step-name">The opening film, on the projector</span></div>
+        <p class="status">${esc(projectorText)}</p>
+        <div class="buttons">
+          <button data-act="proj" data-cmd="play">Play the opening from the start</button>
+          <button data-act="proj" data-cmd="pause" ${film ? '' : 'disabled'}>${proj?.paused ? 'Carry on playing' : 'Pause'}</button>
+          <button data-act="proj" data-cmd="back" ${film ? '' : 'disabled'}>Back 10 s</button>
+          <button data-act="proj" data-cmd="forward" ${film ? '' : 'disabled'}>Forward 10 s</button>
+          <button data-act="proj" data-cmd="qr">Skip to the QR code</button>
+          <button data-act="proj" data-cmd="title">Back to the title card</button>
+        </div>
+        <p class="explain">The film ends on the QR code by itself. As people scan and type their names, their dots roll in along the bottom of the projector and fall asleep there.</p>
+      </li>
+      <li class="${stepClass(3)}">
+        <div class="step-head"><span class="step-name">Start the game</span>
+          ${ses?.open ? '' : '<button class="big" data-act="start">Start</button>'}</div>
+        <p class="status">${esc(startText)}</p>
+        <p class="explain">Wait until most people have scanned in, then press Start. Everyone waiting is paired up and Round 1 begins on their phones. Anyone who scans later waits under <i>Scanned in after Start</i> below until you let them in.</p>
+      </li>
+      <li class="${stepClass(4)}">
+        <div class="step-head"><span class="step-name">The ending: send everyone into the night</span>
+          ${fin?.open
+            ? '<button data-act="closefinal">Undo: put the QR code back on the projector</button>'
+            : '<button class="big" data-act="openfinal">Send everyone into the night</button>'}</div>
+        <p class="status">${esc(wayBackText)}</p>
+        <p class="explain">Press this when most groups have finished talking about their question (they leave the Rooms list below). Every phone goes dark, and each person rolls on their own toward a light, among strangers. The projector shows everyone on the way. Groups still talking join in when they finish.</p>
+      </li>
+      <li class="${stepClass(5)}">
+        <div class="step-head"><span class="step-name">Everyone rises as stars</span>
+          ${fin?.open && !fin.home ? '<button class="big" data-act="home">Do it now</button>' : ''}</div>
+        <p class="status">${esc(starsText)}</p>
+        <p class="explain">This happens by itself a few seconds after the last person reaches the light, as long as no one is still playing or waiting anywhere. Press <i>Do it now</i> if someone's phone died on the way and it won't start. Then the phones and projector say: “Go back to your seat.” For the next group, press Reset session.</p>
+      </li>
+      ${!config.battleEnabled ? '' : `<li><div class="step-head"><span class="step-name">Finale</span>${ses?.showFinale
+        ? '<button class="big" data-act="hidefinale">Hide finale</button>'
+        : '<button class="big" data-act="showfinale">Show finale</button>'}</div><p class="status">${esc(finaleText)}</p></li>`}
+    </ol>
+
     <div class="toolbar">
-      <button data-act="pair"   ${sel.canPair ? '' : 'disabled'}>Pair now</button>
-      <button data-act="merge"  ${sel.canMerge ? '' : 'disabled'}>Merge now</button>
+      <span class="toolbar-title">If something goes wrong:</span>
+      <button data-act="pair"   ${sel.canPair ? '' : 'disabled'}>Pair these two people</button>
+      <button data-act="merge"  ${sel.canMerge ? '' : 'disabled'}>Join these two pairs</button>
       ${config.battleEnabled ? `<button data-act="battle" ${sel.canBattle ? '' : 'disabled'}>Battle now</button>` : ''}
-      <button data-act="move"   ${sel.canMove ? '' : 'disabled'}>Move here</button>
-      <span class="hint">${picked.length ? `Selected: ${esc(picked.join(', '))}` :
-        (config.battleEnabled
-          ? 'Tick two people to pair them, two pairs to merge, two groups to battle, or someone alone and a room to move them.'
-          : 'Tick two people to pair them, two pairs to merge, or someone alone and a room to move them.')}</span>
+      <button data-act="move"   ${sel.canMove ? '' : 'disabled'}>Put them in this group</button>
+      <span class="hint">${picked.length ? `Ticked: ${esc(picked.join(', '))}` :
+        'Tick boxes in the lists below first. Two people → pair them. Two pairs → join them into a group of four. Someone whose partner left + a group → put them in it.'}</span>
     </div>
     <p class="note">${esc(S.note)}</p>
 
     <h2>Lobby</h2>
     <div class="lobby">
       <div>
-        <h3>Holding (arrived after Start)</h3>
+        <h3>Scanned in after Start (waiting to be let in)</h3>
         <div class="list">${list(ppl.holding, p => personRow(p, `<button data-act="letin" data-uid="${esc(p.uid)}">Let in</button>`))}</div>
         ${ppl.holding.length ? '<p style="margin-top:8px"><button data-act="letall">Let everyone in</button></p>' : ''}
         ${ses?.open ? '' : `<h3>At the gate (waiting for Start)</h3><div class="list">${list(ppl.gate, p => personRow(p))}</div>`}
-        <h3>Waiting for a partner</h3>
+        <h3>Let in, waiting for a partner</h3>
         <div class="list">${w ? `<div class="row"><label>${box(`w:${w.uid}`)}${esc(w.name)}</label></div>` : '<span class="empty">No one.</span>'}</div>
-        <h3>Alone (partner left)</h3>
+        <h3>Alone (their partner or group left)</h3>
         <div class="list">${list(ppl.alone, p => personRow(p))}</div>
       </div>
       <div>
-        <h3>Pairs waiting to merge</h3>
+        <h3>Pairs waiting for another pair (after 60 s they carry on as two)</h3>
         <div class="list">${queueRows('groups')}</div>
         <h3>Teams waiting for a battle</h3>
         <div class="list">${queueRows('battles')}</div>
@@ -400,9 +449,10 @@ async function onClick(e) {
 
   switch (act) {
     case 'start':  return run('Start', admin.startSession)
-    case 'openfinal':  return run('Open the way back', admin.openFinal)
-    case 'closefinal': return run('Close the way back', admin.closeFinal)
-    case 'home':       return run('Everyone is home', () => admin.bringHome(true))
+    case 'openfinal':  return run('Send everyone into the night', admin.openFinal)
+    case 'closefinal': return run('Put the QR code back', admin.closeFinal)
+    case 'home':       return run('Everyone rises as stars', () => admin.bringHome(true))
+    case 'proj':       return run('Projector', () => admin.projectorCommand(btn.dataset.cmd))
     case 'showfinale': return run('Show finale', () => admin.showFinale(true))
     case 'hidefinale': return run('Hide finale', () => admin.showFinale(false))
     case 'reset':

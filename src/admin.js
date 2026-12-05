@@ -14,6 +14,13 @@ import {
 const roomRef   = (id)  => ref(db, `rooms/${id}`)
 const personRef = (uid) => ref(db, `lobby/people/${uid}`)
 
+// ── The projector's film ──────────────────────────────────────────────
+
+// play | pause | back | forward | qr | title — the projector page follows it
+export function projectorCommand(name) {
+  return set(ref(db, 'lobby/projector/cmd'), { name, id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}` })
+}
+
 // ── Session ───────────────────────────────────────────────────────────
 
 // Open the gate. Everyone already waiting is let in (by sweepGate, once the
