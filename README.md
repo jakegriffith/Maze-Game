@@ -29,7 +29,7 @@ The QR code always points at `phone.html` on whatever site the laptop page is op
 **The laptop page** opens on a title card. Press **Begin** to play the opening film (about 1½ minutes); it ends on the QR code. Add `?qr` to the address to go straight to the QR code. Move the mouse to show small controls in the bottom right: back/forward 10 seconds, pause, skip to the QR code, or play the opening again (space and the arrow keys work during the film too). Everyone who has typed their name rolls in along the bottom with their name and sleeps until they're let in. When backstage opens **the way back**, the page switches to the night landscape on its own.
 
 **Editing the laptop page:**
-- `TITLE`, `SUBTITLE` at the top of `src/screens/display.js`: the title card.
+- `TITLE`, `SUBTITLE` at the top of `src/screens/display.js`: the title card (`SUBTITLE` is empty, so there's no smaller line; type one in to add it).
 - The film's captions: `CAPTIONS`, `LETS_GO`, `EPILOGUE` at the top of `src/projector/opening.js` (each with its start and end second).
 - "Scan with your phone.": `SCAN` in `src/projector/lobby.js`.
 - `CORRIDOR`: how thick the maze-QR walls are. Every width from 0.38 to 0.72 was tested to scan at laptop, projector and "back of the room" sizes; 0.45 looks most like a maze. Thinner than 0.38 is untested, so check it with a phone first.
@@ -40,7 +40,7 @@ The maze QR keeps the three big corner squares and the small alignment square so
 
 ## The Experience, Start to Finish
 
-1. **The laptop opens on a title card**: *Little Dot*, over a slowly drifting maze. Press **Begin** and the opening film plays on the projector: a heartbeat of light in the dark, a dot is born and wakes up, gets put into a big maze, can't see the others, and goes to find friends. It ends with *"The best way out is always with a friend." / "But often the challenge can be to find them."* and then the QR code, with a trampoline and a seesaw on either side.
+1. **The laptop opens on a title card**: *The Maze*, over a slowly drifting maze. Press **Begin** and the opening film plays on the projector: a heartbeat of light in the dark, a dot is born and wakes up, gets put into a big maze, can't see the others, and goes to find friends. It ends with *"The best way out is always with a friend." / "But often the challenge can be to find them."* and then the QR code, with a trampoline and a seesaw on either side.
 2. **"Hello Players!"** A welcome screen, then **"What should we call you?"** The player types a name. From this first tap on, the phone's screen stays on.
 3. **Your dot is born.** The phone goes dark, a point of light beats (the phone buzzes with it), floods the screen, and a black dot appears with your name under it: *"This is you."* Then it falls asleep: *"Rest here until everyone arrives."* At the same moment, on the projector, your dot rolls in along the bottom of the QR screen with your name and goes to sleep there. Late arrivals (after Start) see *"Rest here. You'll be let in soon."*; once let in and waiting for a partner, *"Rest here. We're finding someone for you."*
 4. **Start** (backstage): the sleeping dots on the projector hop away as people are let in and paired.

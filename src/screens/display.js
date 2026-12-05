@@ -23,8 +23,8 @@ import { createLight } from '../projector/light.js'
 
 // ── Words ─────────────────────────────────────────────────────────────
 
-const TITLE = 'Little Dot'
-const SUBTITLE = 'a game about finding each other'
+const TITLE = 'The Maze'
+const SUBTITLE = ''          // a smaller line under the title (empty = none)
 const BEGIN = 'Begin'
 
 // Finale (switched on from backstage, battle only): shown when no game has finished yet
@@ -138,6 +138,7 @@ const V = {
 const card = document.getElementById('title-card')
 card.querySelector('.title').textContent = TITLE
 card.querySelector('.subtitle').textContent = SUBTITLE
+card.querySelector('.subtitle').hidden = !SUBTITLE
 const beginBtn = card.querySelector('button')
 beginBtn.textContent = BEGIN
 beginBtn.addEventListener('click', () => setMode('film'))
