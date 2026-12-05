@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>The way to the light</title>
+  <link rel="stylesheet" href="demo.css" />
+  <style>
+    html, body { overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+    #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    .words {
+      position: fixed; left: 24px; right: 24px; text-align: center; pointer-events: none;
+      font-size: 1.5rem; line-height: 1.35; opacity: 0; transition: opacity 1.4s ease;
+    }
+    .words.on { opacity: 1; }
+    #line { top: 12%; }
+    #hint { bottom: 64px; font-size: 1rem; }
+    #start { position: fixed; inset: 0; background: #f5f0e8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 32px; padding: 2rem; text-align: center; z-index: 10; }
+    .demo-bar a { color: #8a8378 !important; }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <p class="words" id="line"></p>
+  <p class="words" id="hint">Hold anywhere to roll.</p>
+  <div id="start">
+    <p style="font-size: 2rem">The way back</p>
+    <p style="font-size: 1.1rem; color: #444; line-height: 1.5">After the question, on your own.</p>
+    <button id="begin">Begin</button>
+  </div>
+  <div class="demo-bar"><a class="ghost btn" href="index.html">All demos</a></div>
+
+<script>
+// After the question: night falls, and you roll on your own toward a distant light.
+// No maze: an open landscape, side on, the same world as the opening's playground.
+// You pass the playground, now empty: your friends seem to be gone. Others roll
+// along with you, but you don't recognise any of them. Every person who reaches
+// the light makes it a little brighter, for everyone still on the way.
+// Hold anywhere to roll. You can't get stuck or lose: it is meant to be easy.
+
+// ── Tuning ───────────────────────────────────────────────────────────
+const SPEED = 190            // px/s while holding
+const GRAVITY = 1400
+const BOUNCE = 760           // trampoline launch speed
+const END = 4000             // where the light is
+const R = 11                 // your dot's radius
+const DUSK = [1.6, 8]        // the screen fades from day to night (seconds)
+
+// ── Words ────────────────────────────────────────────────────────────
+const SAY = [
+  { at: 'time', v: 0.3, text: 'It’s getting dark out.' },
+  { at: 'time', v: 7.5, text: 'Find your way to the light.' },
+  { at: 'x', v: 1350, text: 'Your friends seem to be gone.' },
+  { at: 'x', v: 2450, text: 'You don’t recognize anyone around you anymore.' },
+  { at: 'x', v: 3150, text: 'That’s all right. Keep going toward the light.' },
+]
+const ARRIVE = ['You made it.', 'Your light helps the others find their way.', 'Go back to your seat.']
+
+// ── Helpers ──────────────────────────────────────────────────────────
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
+const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1)
+const io = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2
+const $ = id => document.getElementById(id)
+
+const cv = $('stage'), ctx = cv.getContext('2d')
+let W, H, G
+function size() {
+  const dpr = devicePixelRatio || 1
+  W = innerWidth; H = innerHeight
+  cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  G = H * 0.72                // ground level
+}
+addEventListener('resize', size); size()
+
+// ── The landscape ────────────────────────────────────────────────────
+const TRAMP = { a: 1080, b: 1300, h: 44 }           // trampoline bed (x range, height)
+const SEE = { x: 1820, h: 50, half: 230 }          // seesaw pivot, pivot height, half plank
+let tilt = -Math.asin(SEE.h / SEE.half)            // left end down to start
+function hill(x) {
+  let y = 0
+  if (x > 480 && x < 880) y -= 55 * Math.sin(Math.PI * (x - 480) / 400)
+  if (x > 2600 && x < 3000) y -= 35 * Math.sin(Math.PI * (x - 2600) / 400)
+  if (x > TRAMP.a - 70 && x < TRAMP.a) y -= TRAMP.h * (x - TRAMP.a + 70) / 70   // ramp up to the trampoline
+  if (x >= TRAMP.a && x <= TRAMP.b) y -= TRAMP.h
+  if (x > TRAMP.b && x < TRAMP.b + 70) y -= TRAMP.h * (1 - (x - TRAMP.b) / 70)  // and down
+  return G + y
+}
+function plankY(x) { return G - SEE.h + (x - SEE.x) * Math.tan(tilt) }
+function ground(x) {
+  const c = Math.cos(tilt) * SEE.half
+  if (x > SEE.x - c && x < SEE.x + c) return Math.min(hill(x), plankY(x))
+  return hill(x)
+}
+
+// ── People ───────────────────────────────────────────────────────────
+const me = { x: 60, y: 0, vy: 0, air: false, home: false, homeAt: 0 }
+const strangers = Array.from({ length: 11 }, (_, i) => ({
+  x: -400 + i * 340 + Math.random() * 160, speed: 55 + Math.random() * 70, phase: Math.random() * 6,
+  home: false, spot: 0,
+}))
+me.y = ground(me.x) - R
+let arrivals = 0, glow = 0.18, glowTarget = 0.18
+function arrive(p) {
+  p.home = true; p.spot = arrivals++
+  glowTarget = Math.min(1, 0.18 + arrivals * 0.07)
+}
+const homeSpot = (k) => END - 150 + k * 26          // side by side in the light, in the order they came
+
+// ── Input: hold anywhere ────────────────────────────────────────────
+let holding = false
+cv.addEventListener('pointerdown', () => { holding = true })
+addEventListener('pointerup', () => { holding = false })
+addEventListener('pointercancel', () => { holding = false })
+addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === ' ') holding = true })
+addEventListener('keyup', e => { if (e.key === 'ArrowRight' || e.key === ' ') holding = false })
+
+// ── Flow ─────────────────────────────────────────────────────────────
+let t0 = 0, last = 0, said = new Set(), sayQueue = [], camX = 0
+function say(text) { sayQueue.push(text) }
+let saying = 0
+function words(t) {                                 // one line at a time, each held a few seconds
+  if (sayQueue.length && t > saying) {
+    const text = sayQueue.shift()
+    $('line').classList.remove('on')
+    setTimeout(() => { $('line').textContent = text; $('line').classList.add('on') }, 900)
+    saying = t + 4.2
+  }
+}
+$('begin').onclick = () => { $('start').remove(); t0 = last = performance.now(); requestAnimationFrame(frame) }
+
+function frame(now) {
+  requestAnimationFrame(frame)
+  const t = (now - t0) / 1000, dt = Math.min(0.05, (now - last) / 1000); last = now
+  const dusk = io(seg(t, ...DUSK))
+  const ink = dusk > 0.5 ? '#f5f0e8' : '#111'
+  $('line').style.color = ink; $('hint').style.color = dusk > 0.5 ? '#8a8378' : '#555'
+
+  // words by time and by place
+  for (const s of SAY) {
+    const key = s.text
+    if (!said.has(key) && ((s.at === 'time' && t > s.v) || (s.at === 'x' && me.x > s.v))) { said.add(key); say(s.text) }
+  }
+  words(t)
+  if (t > 9 && !said.has('hint') && me.x < 200) { said.add('hint'); $('hint').classList.add('on') }
+  if (me.x > 260) $('hint').classList.remove('on')
+
+  // you: roll while holding (only once it's dark), bounce on the trampoline, ride the seesaw
+  const canMove = t > DUSK[1] - 0.5 && !me.home
+  const vx = canMove && holding ? SPEED : 0
+  me.x += vx * dt
+  const want = me.x > SEE.x ? Math.asin(SEE.h / SEE.half) : -Math.asin(SEE.h / SEE.half)
+  tilt += (want - tilt) * Math.min(1, dt * 5)       // the plank tips as you cross the middle
+  const gy = ground(me.x) - R
+  if (me.air || me.y < gy - 1) {
+    me.vy += GRAVITY * dt; me.y += me.vy * dt; me.air = true
+    if (me.y >= gy && me.vy > 0) {
+      me.y = gy
+      const onBed = me.x >= TRAMP.a && me.x <= TRAMP.b
+      if (onBed) { me.vy = -BOUNCE; navigator.vibrate?.(12) } else { me.vy = 0; me.air = false }
+    }
+  } else {
+    me.y = gy
+    if (me.x >= TRAMP.a + 10 && me.x <= TRAMP.b - 10 && !me.air) { me.vy = -BOUNCE * 0.6; me.air = true }
+  }
+  if (!me.home && me.x >= END - 80) { arrive(me); me.home = true; me.homeAt = t; navigator.vibrate?.([30, 60, 30]); ARRIVE.forEach(say) }
+  if (me.home) { const hx = homeSpot(me.spot); me.x += (hx - me.x) * Math.min(1, dt * 2); me.y = ground(me.x) - R }
+
+  // the others: rolling the same way, unknown to you; each one that arrives brightens the light
+  for (const s of strangers) {
+    if (!s.home) { if (t > DUSK[1]) s.x += s.speed * dt; if (s.x >= END - 80) arrive(s) }
+    else s.x += (homeSpot(s.spot) - s.x) * Math.min(1, dt * 2)
+  }
+  glow += (glowTarget - glow) * Math.min(1, dt * 1.5)
+
+  // camera follows you
+  camX += (clamp(me.x - W * 0.35, 0, END + 140 - W) - camX) * Math.min(1, dt * 4)
+  const sx = x => x - camX
+
+  // sky: day to night
+  const c = (a, b) => Math.round(a + (b - a) * dusk)
+  ctx.fillStyle = `rgb(${c(245, 12)}, ${c(240, 12)}, ${c(232, 14)})`; ctx.fillRect(0, 0, W, H)
+
+  // the light, far ahead: always shows at the right edge while it's off screen
+  const gx = sx(END), gyL = G - 70
+  const edge = Math.min(gx, W + 40)
+  const reach = 140 + 260 * glow
+  const grad = ctx.createRadialGradient(edge, gyL, 0, edge, gyL, reach)
+  grad.addColorStop(0, `rgba(255, 244, 214, ${0.15 + 0.6 * glow * dusk})`)
+  grad.addColorStop(1, 'rgba(255, 244, 214, 0)')
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H)
+
+  // your own small light
+  const mg = ctx.createRadialGradient(sx(me.x), me.y, 0, sx(me.x), me.y, 90)
+  mg.addColorStop(0, `rgba(245, 240, 232, ${0.16 * dusk})`); mg.addColorStop(1, 'rgba(245, 240, 232, 0)')
+  ctx.fillStyle = mg; ctx.fillRect(0, 0, W, H)
+
+  // the ground and the empty playground, in thin lines
+  const lineCol = dusk > 0.5 ? `rgba(245,240,232,${0.55})` : '#111'
+  ctx.strokeStyle = lineCol; ctx.lineWidth = 1.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round'
+  ctx.beginPath()
+  for (let x = Math.floor(camX / 6) * 6 - 6; x < camX + W + 12; x += 6) {
+    const y = hill(x) + ((x >= TRAMP.a - 70 && x <= TRAMP.b + 70) ? (G - hill(x)) : 0)
+    x === Math.floor(camX / 6) * 6 - 6 ? ctx.moveTo(sx(x), y) : ctx.lineTo(sx(x), y)
+  }
+  ctx.stroke()
+  // trampoline: legs and a bed that dips when you land
+  const dip = me.air && me.x >= TRAMP.a && me.x <= TRAMP.b ? Math.max(0, 14 - Math.abs(ground(me.x) - R - me.y) / 3) : 0
+  ctx.beginPath()
+  ctx.moveTo(sx(TRAMP.a + 20), G - TRAMP.h); ctx.lineTo(sx(TRAMP.a + 20), G)
+  ctx.moveTo(sx(TRAMP.b - 20), G - TRAMP.h); ctx.lineTo(sx(TRAMP.b - 20), G)
+  ctx.moveTo(sx(TRAMP.a - 70), G); ctx.lineTo(sx(TRAMP.a), G - TRAMP.h)
+  ctx.moveTo(sx(TRAMP.b + 70), G); ctx.lineTo(sx(TRAMP.b), G - TRAMP.h)
+  ctx.stroke()
+  ctx.lineWidth = 2.5; ctx.beginPath()
+  ctx.moveTo(sx(TRAMP.a), G - TRAMP.h); ctx.quadraticCurveTo(sx(me.x), G - TRAMP.h + 2 * dip, sx(TRAMP.b), G - TRAMP.h); ctx.stroke()
+  // seesaw
+  ctx.lineWidth = 1.5; ctx.beginPath()
+  ctx.moveTo(sx(SEE.x - 34), G); ctx.lineTo(sx(SEE.x), G - SEE.h); ctx.lineTo(sx(SEE.x + 34), G); ctx.closePath(); ctx.stroke()
+  const cx = Math.cos(tilt) * SEE.half, cy = Math.sin(tilt) * SEE.half
+  ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(sx(SEE.x - cx), G - SEE.h - cy); ctx.lineTo(sx(SEE.x + cx), G - SEE.h + cy); ctx.stroke()
+
+  // the others: thin grey rings, no names
+  ctx.lineWidth = 1.5
+  for (const s of strangers) {
+    const x = sx(s.x); if (x < -20 || x > W + 20) continue
+    const y = ground(s.x) - R - (s.home ? 0 : 3 * Math.abs(Math.sin(t * 3 + s.phase)))
+    ctx.strokeStyle = s.home ? 'rgba(255,244,214,0.9)' : 'rgba(200,194,184,0.6)'
+    ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.stroke()
+  }
+  // you
+  ctx.fillStyle = dusk > 0.5 ? '#f5f0e8' : '#111'
+  ctx.beginPath(); ctx.arc(sx(me.x), me.y, R, 0, Math.PI * 2); ctx.fill()
+}
+</script>
+</body>
+</html>
