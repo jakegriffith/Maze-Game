@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Becoming four</title>
+  <link rel="stylesheet" href="demo.css" />
+  <style>
+    html, body { overflow: hidden; touch-action: manipulation; }
+    #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    .fade { transition: opacity 1.2s ease; }
+    .off { opacity: 0; pointer-events: none; }
+    .words { position: fixed; left: 24px; right: 24px; text-align: center; }
+    #line { font-size: 1.5rem; line-height: 1.3; }
+    #note { font-size: 1rem; color: #555; }
+    #rules { position: fixed; left: 20px; right: 20px; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+    #rules .small { font-size: 1rem; color: #444; }
+    #rules .names { font-size: 1.5rem; }
+    #rules .body { font-size: 1rem; line-height: 1.55; color: #333; }
+    #start { position: fixed; inset: 0; background: #f5f0e8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 32px; padding: 2rem; text-align: center; z-index: 10; }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <p class="words fade off" id="line"></p>
+  <p class="words fade off" id="note">Keep this screen open.</p>
+  <div id="rules" class="fade off">
+    <p class="small">Round 3 · your group:</p>
+    <p class="names" id="names"></p>
+    <p class="body">Everyone starts apart in a new maze.<br>You can only see someone<br>once you’ve bumped into them.<br>Call out to each other.</p>
+    <button id="ready">Ready</button>
+  </div>
+  <div id="start">
+    <p style="font-size: 2rem">After choosing your color</p>
+    <p style="font-size: 1.1rem; color: #444; line-height: 1.5">You and your partner wait for another pair.</p>
+    <button id="begin">Begin</button>
+  </div>
+  <div class="demo-bar"><a class="ghost btn" href="index.html">All demos</a></div>
+
+<script>
+// After the colour: you and your partner wait. Another pair rolls in from the
+// edge of the screen (as rings: you haven't met them yet). The four of you
+// huddle together, and the maze grows up around you, bigger and more tangled
+// at every step. Then you're each lifted to a different corner, and the
+// others vanish, all except your partner, who stays with you in your colour.
+
+const P = new URLSearchParams(location.search)
+const PARTNER = P.get('partner') || 'Sam'
+const OTHERS = [P.get('a') || 'Noor', P.get('b') || 'Leo']
+const OUR = P.get('ours') || '#6a3d9a'        // your pair's colour
+const THEIRS = P.get('theirs') || '#b8860b'   // the other pair's colour
+const SIZES = [4, 6, 8, 10, 12, 14, 16]       // the maze grows through these
+const R = 22                                  // dot radius before the maze appears
+const CELL0 = R / 0.31                        // first maze cell: dots keep their size
+
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
+const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1)
+const io = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2
+const outC = x => 1 - Math.pow(1 - x, 3)
+const hump = (t, a, b) => Math.sin(Math.PI * seg(t, a, b))
+const lerp = (a, b, k) => a + (b - a) * k
+const $ = id => document.getElementById(id)
+
+// ── Mazes, one per size (the centre 2×2 is left open as a little room) ──
+function maze(n, seed) {
+  let s = seed
+  const rnd = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
+  const id = (c, r) => r * n + c
+  const right = Array(n * n).fill(true), bottom = Array(n * n).fill(true), seen = Array(n * n).fill(false)
+  const stack = [0]; seen[0] = true
+  while (stack.length) {
+    const cur = stack[stack.length - 1], c = cur % n, r = (cur / n) | 0
+    const o = [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]].filter(([x, y]) => x >= 0 && y >= 0 && x < n && y < n && !seen[id(x, y)])
+    if (!o.length) { stack.pop(); continue }
+    const [x, y] = o[Math.floor(rnd() * o.length)], nx = id(x, y)
+    if (x > c) right[cur] = false; else if (x < c) right[nx] = false; else if (y > r) bottom[cur] = false; else bottom[nx] = false
+    seen[nx] = true; stack.push(nx)
+  }
+  const h = n / 2, room = (c, r) => (c === h - 1 || c === h) && (r === h - 1 || r === h)
+  const walls = [[0, 0, n, 0], [n, 0, n, n], [n, n, 0, n], [0, n, 0, 0]]
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    if (right[id(c, r)] && c < n - 1 && !(room(c, r) && room(c + 1, r))) walls.push([c + 1, r, c + 1, r + 1])
+    if (bottom[id(c, r)] && r < n - 1 && !(room(c, r) && room(c, r + 1))) walls.push([c, r + 1, c + 1, r + 1])
+  }
+  return walls.map(w => w.map(v => v - h))       // centred on (0, 0)
+}
+const MAZES = SIZES.map((n, i) => maze(n, 7000 + i * 131))
+
+// ── Screen ───────────────────────────────────────────────────────────
+const cv = $('stage'), ctx = cv.getContext('2d')
+let W, H, MX, MY, SIDE
+function size() {
+  const dpr = devicePixelRatio || 1
+  W = innerWidth; H = innerHeight
+  cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  SIDE = Math.min(W - 32, H * 0.48)
+  MX = W / 2; MY = 24 + SIDE / 2
+  $('line').style.top = (MY + 90) + 'px'
+  $('note').style.top = (MY + 150) + 'px'
+  $('rules').style.top = (MY + SIDE / 2 + 22) + 'px'
+}
+addEventListener('resize', size); size()
+$('names').textContent = `${PARTNER}, ${OTHERS[0]}, ${OTHERS[1]} and you.`
+
+// ── Timeline ─────────────────────────────────────────────────────────
+// 0–6 waiting as a pair · 6–10 the other pair rolls in · 10–13 names
+// 13–14.5 huddle · 15.5–19.5 the maze grows · 20–22.5 lifted apart
+// 23–24 the others vanish · 24.5 the rules
+let t0 = 0, said = {}
+const once = (k, t, at, fn) => { if (t > at && !said[k]) { said[k] = true; fn() } }
+const show = (id, on) => $(id).classList.toggle('off', !on)
+$('begin').onclick = () => { $('start').remove(); t0 = performance.now(); requestAnimationFrame(frame) }
+$('ready').onclick = () => location.reload()
+
+function draw(x, y, r, col, kind, alpha = 1) {
+  ctx.globalAlpha = alpha
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2)
+  if (kind === 'ring') { ctx.fillStyle = '#f5f0e8'; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.5, r * 0.14); ctx.stroke() }
+  else { ctx.fillStyle = col; ctx.fill() }
+  if (kind === 'me') { ctx.beginPath(); ctx.arc(x, y, r + 3, 0, Math.PI * 2); ctx.strokeStyle = '#111'; ctx.lineWidth = 1; ctx.stroke() }
+  ctx.globalAlpha = 1
+}
+function label(text, x, y, a) { ctx.globalAlpha = a; ctx.fillStyle = '#111'; ctx.font = '16px Georgia, serif'; ctx.textAlign = 'center'; ctx.fillText(text, x, y); ctx.globalAlpha = 1 }
+
+function frame(now) {
+  requestAnimationFrame(frame)
+  const t = (now - t0) / 1000
+  ctx.fillStyle = '#f5f0e8'; ctx.fillRect(0, 0, W, H)
+
+  // the maze: grows one size at a time (an e-ink step each time), camera pulls back to fit
+  const g = seg(t, 15.5, 19.5)
+  const k = t < 15.5 ? -1 : Math.min(SIZES.length - 1, Math.floor(g * SIZES.length))
+  const n = k < 0 ? SIZES[0] : SIZES[k]
+  const cell = Math.min(CELL0, SIDE / n)
+  if (k >= 0) {
+    ctx.strokeStyle = '#111'; ctx.lineWidth = 1.5; ctx.lineCap = 'square'
+    ctx.beginPath()
+    for (const w of MAZES[k]) { ctx.moveTo(MX + w[0] * cell, MY + w[1] * cell); ctx.lineTo(MX + w[2] * cell, MY + w[3] * cell) }
+    ctx.stroke()
+    if (!said['step' + k]) { said['step' + k] = true; navigator.vibrate?.(8) }
+  }
+
+  // where each of the four is, in px: [you, partner, other A, other B]
+  const breathe = 1 + 0.03 * Math.sin(t * 2 * Math.PI / 3.6)
+  const shift = io(seg(t, 6, 9))                                   // your pair makes room
+  const roll = outC(seg(t, 6, 10))                                 // the other pair rolls in
+  const row = [
+    [MX - 24 - 70 * shift, MY], [MX + 24 - 70 * shift, MY],
+    [lerp(W + 60, MX + 46, roll), MY - 26 * Math.abs(Math.sin(roll * 9)) * (1 - roll)],
+    [lerp(W + 120, MX + 94, roll), MY - 26 * Math.abs(Math.sin(roll * 9 + 1)) * (1 - roll)],
+  ]
+  const d = 0.44                                                   // huddle offsets in cells
+  const huddle = [[-d, 0], [0, -d], [d, 0], [0, d]]
+  const corners = (m) => { const c = m / 2 - 0.5; return [[-c, c], [c, -c], [-c, -c], [c, c]] }
+  const hk = io(seg(t, 13, 14.5))
+  const lift = seg(t, 20, 22.5), lk = io(lift)
+  const corner = corners(SIZES[SIZES.length - 1])
+  const pos = row.map((p, i) => {
+    let [x, y] = [lerp(p[0], MX + huddle[i][0] * CELL0, hk), lerp(p[1], MY + huddle[i][1] * CELL0, hk)]
+    if (t >= 15.5) { x = MX + lerp(huddle[i][0], corner[i][0], lk) * cell; y = MY + lerp(huddle[i][1], corner[i][1], lk) * cell }
+    return [x, y]
+  })
+  const r = t < 15.5 ? R : 0.31 * cell
+  const arc = 1 + 0.5 * Math.sin(Math.PI * lift)                   // they grow a little while lifted
+  if (t > 9.6) once('arrive', t, 0, () => navigator.vibrate?.([20, 40, 20]))
+  if (lift > 0.99) once('land', t, 0, () => navigator.vibrate?.(25))
+
+  const vanish = 1 - io(seg(t, 23, 24))
+  const looks = [[OUR, 'me', 1], [OUR, 'fill', 1], [THEIRS, 'ring', vanish], [THEIRS, 'ring', vanish]]
+  pos.forEach(([x, y], i) => {
+    if (i >= 2 && t < 6) return
+    draw(x, y, r * (t < 13 ? breathe : 1) * arc, looks[i][0], looks[i][1], looks[i][2])
+  })
+
+  // names under the dots while they meet
+  const na = seg(t, 1, 2) * (1 - seg(t, 13, 13.6)), oa = seg(t, 10, 11) * (1 - seg(t, 13, 13.6))
+  if (na > 0) {
+    label('you', pos[0][0], MY + R + 26, na * 0.75); label(PARTNER, pos[1][0], MY + R + 26, na)
+    label(OTHERS[0], pos[2][0], MY + R + 26, oa); label(OTHERS[1], pos[3][0], MY + R + 26, oa)
+  }
+
+  // words
+  once('wait', t, 1.2, () => { $('line').textContent = 'Waiting for another pair.'; show('line', true); show('note', true) })
+  once('waitoff', t, 5.6, () => { show('line', false); show('note', false) })
+  once('join', t, 10.8, () => { $('line').textContent = `${OTHERS[0]} and ${OTHERS[1]} are joining you.`; show('line', true) })
+  once('joinoff', t, 14.4, () => show('line', false))
+  once('rules', t, 24.6, () => show('rules', true))
+}
+</script>
+</body>
+</html>
