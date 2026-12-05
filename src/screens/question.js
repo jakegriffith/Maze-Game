@@ -1,8 +1,8 @@
 // After Round 3: the group talks about a question, then each taps done.
 
-const QUESTION_TITLE = 'Talk together.'
-const QUESTION_TEXT  = 'What is something you are searching for in your own life right now? Does it feel like a maze to you?'
-const QUESTION_DONE  = 'We’re done discussing.'
+export const QUESTION_TITLE = 'Talk together.'
+export const QUESTION_TEXT  = 'What is something you are searching for in your own life right now? Does it feel like a maze to you?'
+export const QUESTION_DONE  = 'We’re done discussing.'
 
 // Shown after you tap, until everyone in your group has tapped
 export const WAIT_FOR_GROUP = 'Waiting for your group.'

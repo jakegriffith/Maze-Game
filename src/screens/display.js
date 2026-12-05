@@ -1,6 +1,14 @@
-// Laptop / projector screen (index.html).
-// A QR code drawn as a maze, sending phones to phone.html, and a line of
-// text that turns over every ROTATE_SECONDS like an e-ink page.
+// Laptop / projector screen (index.html), drawn on a 1920×1080 stage that
+// scales to fit the window.
+//
+//   Title card  → Begin → the opening film (src/projector/opening.js)
+//   → the QR screen: scan to join; everyone who has typed their name rolls in
+//     and sleeps along the bottom (src/projector/lobby.js)
+//   → when backstage opens the way back: the night landscape with everyone's
+//     dot heading for the light, and the stars at the end (src/projector/light.js)
+//
+// index.html?qr skips straight to the QR screen. Moving the mouse shows small
+// controls (bottom right): skip the film, or play the opening again.
 //
 // Where the QR points:
 //   1. index.html?url=https://example.com/phone.html → that exact address (override)
@@ -9,28 +17,17 @@
 import QRCode from 'qrcode'
 import { config } from '../config.js'
 import { generateMaze } from '../maze.js'
+import { drawTitle, drawFilm, FILM_END } from '../projector/opening.js'
+import { createLobby } from '../projector/lobby.js'
+import { createLight } from '../projector/light.js'
 
 // ── Words ─────────────────────────────────────────────────────────────
 
-const TITLE = 'You are stuck in a maze, and you need to find others to make your way out.'
+const TITLE = 'Little Dot'
+const SUBTITLE = 'a game about finding each other'
+const BEGIN = 'Begin'
 
-// Shown one at a time under the title, in order, looping
-const LINES = [
-  'Somewhere in this room, someone is looking for you.',
-  'At first, you won’t know who.',
-  'Then you’ll learn their name.',
-  'Then there will be four of you.',
-  'Then you’ll find out which side you’re on.',
-]
-const ROTATE_SECONDS = 20
-
-// Live line under the rotating one: how many people are waiting to play
-// (at the gate, in Holding, waiting for a partner, or alone)
-const LIVE_NONE = ''
-const LIVE_ONE  = 'Someone is waiting for a partner.'
-const LIVE_MANY = (n) => `${n} people are waiting.`
-
-// Finale (switched on from backstage): shown when no game has finished yet
+// Finale (switched on from backstage, battle only): shown when no game has finished yet
 const FINALE_EMPTY = 'No games yet.'
 
 // ── Maze QR look ──────────────────────────────────────────────────────
@@ -101,76 +98,150 @@ export function mazeQrSvg(text) {
     `<g fill="${config.ink}">${rects.join('')}</g></svg>`
 }
 
-function mountDisplay(container) {
-  const url = getPlayUrl()
-  const isLocal = ['localhost', '127.0.0.1'].includes(new URL(url).hostname)
+// ── The stage ─────────────────────────────────────────────────────────
 
-  container.innerHTML = `
-    <div class="display-inner">
-      <div class="display-text">
-        <p class="display-title"></p>
-        <p class="display-line"></p>
-        <p class="display-live"></p>
-        <p class="display-body">Scan with your phone.</p>
-        ${isLocal ? `<p class="display-url">This is a local test address. Phones can't open it. Use the live site for phones.</p>` : ''}
-      </div>
-      <div class="display-qr">${mazeQrSvg(url)}</div>
-    </div>
-  `
-  container.querySelector('.display-title').textContent = TITLE
+const params = new URLSearchParams(window.location.search)
+const cv = document.getElementById('stage')
+const ctx = cv.getContext('2d')
+function size() {
+  const dpr = window.devicePixelRatio || 1
+  cv.width = window.innerWidth * dpr
+  cv.height = window.innerHeight * dpr
+  cv.style.width = window.innerWidth + 'px'
+  cv.style.height = window.innerHeight + 'px'
+  const scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080)
+  const ox = (window.innerWidth - 1920 * scale) / 2, oy = (window.innerHeight - 1080 * scale) / 2
+  ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ox, dpr * oy)
+}
+window.addEventListener('resize', size)
+size()
 
-  // Turn the line over every ROTATE_SECONDS — instantly, no fade
-  // (?rotate=2 speeds this up for testing)
-  const line = container.querySelector('.display-line')
-  const seconds = Number(new URLSearchParams(window.location.search).get('rotate')) || ROTATE_SECONDS
-  let i = 0
-  line.textContent = LINES[0]
-  setInterval(() => {
-    i = (i + 1) % LINES.length
-    line.textContent = LINES[i]
-  }, seconds * 1000)
+const playUrl = getPlayUrl()
+const qrImage = new Image()
+qrImage.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(mazeQrSvg(playUrl))
+const isLocal = ['localhost', '127.0.0.1'].includes(new URL(playUrl).hostname)
+const lobby = createLobby(qrImage, isLocal)
+const lightView = createLight()
+
+// mode: 'title' | 'film' | 'qr'  (the way back and the finale take over when on)
+const V = {
+  mode: params.has('qr') ? 'qr' : 'title',
+  filmT: 0,
+  paused: false,
+  qrSince: -1e9,
+  final: null,          // /lobby/session/final
+  sawClosed: false,     // this page saw the way back closed (so it can watch night fall)
+  players: {},          // the way back: everyone's place on the road
 }
 
-// Count waiting people live from Firebase. Loaded lazily, so the QR code
-// still shows if Firebase can't be reached.
-// Also follows the finale switch and the recorded games.
-async function watchLive(el) {
+// Title card (a panel over the drifting maze)
+const card = document.getElementById('title-card')
+card.querySelector('.title').textContent = TITLE
+card.querySelector('.subtitle').textContent = SUBTITLE
+const beginBtn = card.querySelector('button')
+beginBtn.textContent = BEGIN
+beginBtn.addEventListener('click', () => setMode('film'))
+
+function setMode(mode) {
+  V.mode = mode
+  if (mode === 'film') { V.filmT = 0; V.paused = false }
+  if (mode === 'qr') V.qrSince = performance.now()
+  card.style.display = mode === 'title' && !lightOpen() ? '' : 'none'
+  controlsText()
+}
+
+// Small controls, shown while the mouse moves
+const controls = document.getElementById('controls')
+let controlsTimer = null
+window.addEventListener('mousemove', () => {
+  controls.classList.add('on')
+  clearTimeout(controlsTimer)
+  controlsTimer = setTimeout(() => controls.classList.remove('on'), 3000)
+})
+controls.querySelector('[data-act=back]').addEventListener('click', () => { V.filmT = Math.max(0, V.filmT - 10) })
+controls.querySelector('[data-act=pause]').addEventListener('click', () => { V.paused = !V.paused; controlsText() })
+controls.querySelector('[data-act=fwd]').addEventListener('click', () => { V.filmT = Math.min(FILM_END, V.filmT + 10) })
+controls.querySelector('[data-act=skip]').addEventListener('click', () => setMode('qr'))
+controls.querySelector('[data-act=opening]').addEventListener('click', () => setMode('title'))
+function controlsText() {
+  const film = V.mode === 'film'
+  for (const act of ['back', 'pause', 'fwd', 'skip']) controls.querySelector(`[data-act=${act}]`).style.display = film ? '' : 'none'
+  controls.querySelector('[data-act=pause]').textContent = V.paused ? 'Play' : 'Pause'
+  controls.querySelector('[data-act=opening]').style.display = V.mode === 'qr' ? '' : 'none'
+}
+window.addEventListener('keydown', (e) => {
+  if (V.mode !== 'film') return
+  if (e.key === ' ') { V.paused = !V.paused; controlsText(); e.preventDefault() }
+  if (e.key === 'ArrowRight') V.filmT = Math.min(FILM_END, V.filmT + 10)
+  if (e.key === 'ArrowLeft') V.filmT = Math.max(0, V.filmT - 10)
+})
+
+const lightOpen = () => !!V.final?.open
+
+let last = performance.now()
+function frame(now) {
+  requestAnimationFrame(frame)
+  const dt = Math.min(0.1, (now - last) / 1000)
+  last = now
+  try {
+    if (finale.show && config.battleEnabled) return
+    if (lightOpen()) {
+      lightView.draw(ctx, now, dt, V.players, !!V.final.home)
+      return
+    }
+    if (V.mode === 'title') return drawTitle(ctx, now / 1000)
+    if (V.mode === 'film') {
+      if (!V.paused) V.filmT += dt
+      if (V.filmT >= FILM_END) setMode('qr')
+      else return drawFilm(ctx, V.filmT)
+    }
+    lobby.draw(ctx, now, Math.min(1, Math.max(0, (now - V.qrSince) / 1500)))
+  } catch (err) {
+    console.error(err)
+  }
+}
+
+// ── Firebase: who's waiting, the way back, the finale ─────────────────
+// Loaded lazily, so the title, film and QR code still work without it.
+async function watchLive() {
   try {
     const { db, signIn } = await import('../firebase.js')
     const { ref, onValue } = await import('firebase/database')
     await signIn()
 
+    // Everyone who has typed their name and isn't playing yet
     let waiting = null
     let people = null
-    const count = () => {
-      let n = waiting?.uid ? 1 : 0
-      for (const p of Object.values(people || {})) {
-        if (p && p.name && !p.room && !p.let) n++
+    const update = () => {
+      const list = []
+      if (waiting?.uid && waiting.name) list.push({ uid: waiting.uid, name: waiting.name })
+      for (const [uid, p] of Object.entries(people || {})) {
+        if (p && p.name && !p.room && !p.let && uid !== waiting?.uid) list.push({ uid, name: p.name, since: p.since || 0 })
       }
-      el.textContent = n === 0 ? LIVE_NONE : n === 1 ? LIVE_ONE : LIVE_MANY(n)
+      list.sort((a, b) => (a.since || 0) - (b.since || 0))
+      lobby.setWaiting(list, performance.now())
     }
-    onValue(ref(db, 'lobby/waiting'), (snap) => { waiting = snap.val(); count() })
-    onValue(ref(db, 'lobby/people'), (snap) => { people = snap.val(); count() })
+    onValue(ref(db, 'lobby/waiting'), (snap) => { waiting = snap.val(); update() })
+    onValue(ref(db, 'lobby/people'), (snap) => { people = snap.val(); update() })
 
-    onValue(ref(db, 'lobby/session/showFinale'), (snap) => { finale.show = !!snap.val(); drawFinale() })
+    onValue(ref(db, 'lobby/session/showFinale'), (snap) => { finale.show = !!snap.val(); showFinale() })
+    onValue(ref(db, 'lobby/finale'), (snap) => { finale.games = snap.val() || {}; showFinale() })
 
-    // The big maze: when backstage opens it, show everyone in it
+    // The way back: when backstage opens it, follow everyone on the road
     let unsubPlayers = null
     onValue(ref(db, 'lobby/session/final'), (snap) => {
       const f = snap.val()
-      if (f?.roomId !== big.final?.roomId) {
+      if (f?.roomId !== V.final?.roomId) {
         if (unsubPlayers) { unsubPlayers(); unsubPlayers = null }
-        big.players = {}
-        if (f?.roomId) {
-          unsubPlayers = onValue(ref(db, `rooms/${f.roomId}/players`), (s) => { big.players = s.val() || {}; drawBigSoon() })
-        }
+        V.players = {}
+        if (f?.roomId) unsubPlayers = onValue(ref(db, `rooms/${f.roomId}/players`), (s) => { V.players = s.val() || {} })
       }
-      const wasOpen = !!big.final?.open
-      big.final = f
-      duskOnOpen(wasOpen, !!f?.open)
-      drawFinale()
+      const wasOpen = !!V.final?.open
+      V.final = f
+      if (!f?.open) V.sawClosed = true
+      if (f?.open && !wasOpen) lightView.opened(performance.now(), V.sawClosed)
+      card.style.display = V.mode === 'title' && !lightOpen() ? '' : 'none'
     })
-    onValue(ref(db, 'lobby/finale'), (snap) => { finale.games = snap.val() || {}; drawFinale() })
   } catch (err) {
     console.error(err)
   }
@@ -184,32 +255,17 @@ async function watchLive(el) {
 // small ring marks each change. Peaceful groups are drawn in black.
 
 const finale = { show: false, games: {} }
-const display = document.getElementById('display')
 const finaleEl = document.getElementById('finale')
 
 function drawFinale() {
-  // The big maze takes over the whole screen while it's open
-  const bigOpen = !!big.final?.open
-  bigCanvas.style.display = bigOpen ? '' : 'none'
-  if (bigOpen) {
-    bg.paused = true
-    if (bgCanvas) bgCanvas.style.display = 'none'
-    display.style.display = 'none'
-    finaleEl.style.display = 'none'
-    drawBigSoon()
-    return
-  }
-  bg.paused = finale.show
-  if (bgCanvas) bgCanvas.style.display = finale.show ? 'none' : ''
   try { drawFinaleTiles() } catch (err) {
     console.error(err)              // never leave the projector blank
-    display.style.display = ''
+    finale.show = false
     finaleEl.style.display = 'none'
   }
 }
 
 function drawFinaleTiles() {
-  display.style.display = finale.show ? 'none' : ''
   finaleEl.style.display = finale.show ? '' : 'none'
   if (!finale.show) return
 
@@ -312,222 +368,16 @@ function gameSvg(g, size) {
     marks.map(([x, y]) => `<circle ${thin} cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="0.28"/>`).join('') + `</g></svg>`
 }
 
-window.addEventListener('resize', drawFinale)
-
-// ── The big maze ──────────────────────────────────────────────────────
-//
-// Everyone in one huge maze, opened from backstage. Thin walls, the hole in
-// the centre, and every connected player's dot in their pair colour;
-// anyone who has reached the hole is drawn in it.
-
-const big = { final: null, players: {}, wallsKey: '', pending: false }
-const bigCanvas = document.getElementById('final-view')
-const bigWalls = document.createElement('canvas')
-
-function drawBigSoon() {
-  if (big.pending) return
-  big.pending = true
-  requestAnimationFrame(() => {
-    big.pending = false
-    try { drawBig() } catch (err) { console.error(err) }
-  })
+function showFinale() {
+  if (!config.battleEnabled) return
+  cv.style.display = finale.show ? 'none' : ''
+  drawFinale()
 }
+window.addEventListener('resize', () => { if (finale.show) drawFinale() })
 
-function drawBig() {
-  const f = big.final
-  if (!f?.open || !f.seed || !f.grid) return
-  const W = window.innerWidth
-  const H = window.innerHeight
-  const dpr = window.devicePixelRatio || 1
-  const n = f.grid
-  const side = Math.floor(Math.min(W, H) * 0.94)
-  const cell = side / n
-  const ox = Math.round((W - side) / 2)
-  const oy = Math.round((H - side) / 2)
+setMode(V.mode)
+requestAnimationFrame(frame)
+watchLive()
 
-  // Walls, drawn once per maze and screen size
-  const key = `${f.seed}|${W}x${H}|${dpr}`
-  if (big.wallsKey !== key) {
-    big.wallsKey = key
-    for (const c of [bigCanvas, bigWalls]) { c.width = W * dpr; c.height = H * dpr }
-    bigCanvas.style.width = W + 'px'
-    bigCanvas.style.height = H + 'px'
-    const maze = generateMaze(f.seed, n, n)
-    const w = bigWalls.getContext('2d')
-    w.setTransform(dpr, 0, 0, dpr, 0, 0)
-    // Night colours: black ground, off-white lines
-    w.fillStyle = config.ink
-    w.fillRect(0, 0, W, H)
-    w.strokeStyle = config.bg
-    w.lineWidth = 1
-    w.lineCap = 'square'
-    w.beginPath()
-    for (let r = 0; r < n; r++) {
-      for (let c = 0; c < n; c++) {
-        const [top, right, bottom, left] = maze[r][c].walls
-        const x0 = ox + c * cell, y0 = oy + r * cell, x1 = x0 + cell, y1 = y0 + cell
-        if (top) { w.moveTo(x0, y0); w.lineTo(x1, y0) }
-        if (left) { w.moveTo(x0, y0); w.lineTo(x0, y1) }
-        if (c === n - 1 && right) { w.moveTo(x1, y0); w.lineTo(x1, y1) }
-        if (r === n - 1 && bottom) { w.moveTo(x0, y1); w.lineTo(x1, y1) }
-      }
-    }
-    w.stroke()
-    // The safe centre: a solid off-white square, like a light left on
-    const hc = Math.floor(n / 2) + 0.5
-    const h = config.finalHoleRadius * cell
-    w.fillStyle = config.bg
-    w.fillRect(ox + hc * cell - h, oy + hc * cell - h, 2 * h, 2 * h)
-  }
-
-  const ctx = bigCanvas.getContext('2d')
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.drawImage(bigWalls, 0, 0)
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-
-  const hc = Math.floor(n / 2) + 0.5
-  const out = []
-  for (const p of Object.values(big.players)) {
-    if (!p || !p.name) continue
-    if (p.done) { out.push(p); continue }
-    if (p.gone) continue
-    ctx.beginPath()
-    ctx.arc(ox + p.x * cell, oy + p.y * cell, Math.max(2, cell * 0.3), 0, Math.PI * 2)
-    ctx.fillStyle = config.bg          // everyone is a white dot in the dark
-    ctx.fill()
-  }
-  // Those who made it out: small black dots gathered inside the white square
-  out.forEach((p, i) => {
-    const a = (i / Math.max(1, out.length)) * Math.PI * 2
-    const rr = out.length > 1 ? config.finalHoleRadius * 0.55 * cell : 0
-    ctx.beginPath()
-    ctx.arc(ox + hc * cell + Math.cos(a) * rr, oy + hc * cell + Math.sin(a) * rr, Math.max(1.5, cell * 0.12), 0, Math.PI * 2)
-    ctx.fillStyle = config.ink
-    ctx.fill()
-  })
-}
-
-// When the big maze opens while this page is up, it gets dark slowly: an
-// off-white layer over it fades away over config.duskSeconds
-const fadeEl = document.getElementById('final-fade')
-let sawClosed = false
-function duskOnOpen(wasOpen, isOpen) {
-  if (!fadeEl) return
-  if (!isOpen) { sawClosed = true; fadeEl.style.display = 'none'; return }
-  if (wasOpen || !sawClosed) return            // already open when the page loaded: no fade
-  fadeEl.style.transition = 'none'
-  fadeEl.style.opacity = '1'
-  fadeEl.style.display = ''
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    fadeEl.style.transition = `opacity ${config.duskSeconds}s linear`
-    fadeEl.style.opacity = '0'
-  }))
-  setTimeout(() => { fadeEl.style.display = 'none' }, config.duskSeconds * 1000 + 200)
-}
-
-window.addEventListener('resize', () => { big.wallsKey = ''; if (big.final?.open) drawBigSoon() })
-
-// ── Background maze ───────────────────────────────────────────────────
-//
-// A maze filling the screen behind the words and QR code, in thin light
-// lines, with a few black balls rolling smoothly through its corridors.
-// Balls only ever move from a cell's centre to a neighbour's centre through
-// an open wall, so they never cross a wall.
-
-const bg = { paused: false }
-const bgCanvas = document.getElementById('maze-bg')
-
-function startBackgroundMaze() {
-  if (!bgCanvas) return
-  const ctx = bgCanvas.getContext('2d')
-  const walls = document.createElement('canvas')
-  let cols, rows, cell, maze, balls
-
-  function build() {
-    const W = window.innerWidth
-    const H = window.innerHeight
-    const dpr = window.devicePixelRatio || 1
-    cols = Math.max(4, Math.round(W / config.displayCellPx))
-    cell = W / cols
-    rows = Math.max(4, Math.ceil(H / cell))
-    maze = generateMaze(String(Math.random()), cols, rows)
-    for (const c of [bgCanvas, walls]) { c.width = W * dpr; c.height = H * dpr }
-    bgCanvas.style.width = W + 'px'
-    bgCanvas.style.height = H + 'px'
-
-    // Walls, drawn once
-    const w = walls.getContext('2d')
-    w.setTransform(dpr, 0, 0, dpr, 0, 0)
-    w.fillStyle = config.bg
-    w.fillRect(0, 0, W, H)
-    w.strokeStyle = '#c8c1b5'
-    w.lineWidth = 1
-    w.lineCap = 'square'
-    w.beginPath()
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const [top, , , left] = maze[r][c].walls
-        const x = Math.round(c * cell) + 0.5
-        const y = Math.round(r * cell) + 0.5
-        if (top)  { w.moveTo(x, y); w.lineTo(Math.round((c + 1) * cell) + 0.5, y) }
-        if (left) { w.moveTo(x, y); w.lineTo(x, Math.round((r + 1) * cell) + 0.5) }
-      }
-    }
-    w.stroke()
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-
-    balls = Array.from({ length: config.displayBalls }, () => {
-      const r = Math.floor(Math.random() * rows)
-      const c = Math.floor(Math.random() * cols)
-      return { from: [r, c], to: nextCell([r, c], null), t: Math.random() }
-    })
-  }
-
-  // A random open neighbour, not going back unless it's a dead end
-  const STEPS = [[-1, 0, 0], [0, 1, 1], [1, 0, 2], [0, -1, 3]]
-  function nextCell([r, c], back) {
-    const open = STEPS
-      .filter(([dr, dc, w]) => !maze[r][c].walls[w] && r + dr >= 0 && c + dc >= 0 && r + dr < rows && c + dc < cols)
-      .map(([dr, dc]) => [r + dr, c + dc])
-    const forward = open.filter(([nr, nc]) => !back || nr !== back[0] || nc !== back[1])
-    const pick = forward.length ? forward : open
-    return pick[Math.floor(Math.random() * pick.length)]
-  }
-
-  let last = null
-  function frame(ts) {
-    requestAnimationFrame(frame)
-    const dt = last === null ? 0 : Math.min(0.1, (ts - last) / 1000)
-    last = ts
-    if (bg.paused) return
-    ctx.drawImage(walls, 0, 0, walls.width, walls.height, 0, 0, walls.width / (window.devicePixelRatio || 1), walls.height / (window.devicePixelRatio || 1))
-    ctx.fillStyle = config.ink
-    for (const b of balls) {
-      b.t += dt * config.displayBallSpeed
-      while (b.t >= 1) {
-        b.t -= 1
-        const back = b.from
-        b.from = b.to
-        b.to = nextCell(b.from, back)
-      }
-      const x = (b.from[1] + (b.to[1] - b.from[1]) * b.t + 0.5) * cell
-      const y = (b.from[0] + (b.to[0] - b.from[0]) * b.t + 0.5) * cell
-      ctx.beginPath()
-      ctx.arc(x, y, cell * 0.3, 0, Math.PI * 2)
-      ctx.fill()
-    }
-  }
-
-  build()
-  window.addEventListener('resize', build)
-  requestAnimationFrame(frame)
-  if (new URLSearchParams(location.search).has('debug')) window.__bg = () => ({ cols, rows, cell, maze, balls })
-}
-
-try { startBackgroundMaze() } catch (err) { console.error(err) }   // never stop the QR screen
-
-mountDisplay(display)
-watchLive(document.querySelector('.display-live'))
-
-// Testing aid (index.html?debug): the big maze's state, to check it without Firebase
-if (new URLSearchParams(location.search).has('debug')) window.__big = { big, drawFinale, duskOnOpen }
+// Testing aid (index.html?debug)
+if (params.has('debug')) window.__projector = { V, lobby, setMode }

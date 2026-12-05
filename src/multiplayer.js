@@ -485,6 +485,11 @@ export async function joinFinal(roomId, uid, name, colour, x, y) {
   await set(r, { name, colour: colour || null, x, y, done: false })
 }
 
+// Everyone on the way back (each phone draws the others)
+export function watchFinalPlayers(roomId, cb) {
+  return onValue(ref(db, `rooms/${roomId}/players`), (snap) => cb(snap.val()))
+}
+
 export function writeFinalPosition(roomId, uid, x, y) {
   update(ref(db, `rooms/${roomId}/players/${uid}`), { x, y, gone: null })
 }

@@ -77,7 +77,23 @@ async function checkVersion() {
   } catch { /* offline — try again later */ }
 }
 
-// The big maze: count who's in and who has reached the hole
+// The way back is done by itself once everyone on it is home and no one is
+// still playing or waiting anywhere else (checked for a few seconds, so a
+// moment between rounds doesn't count). Backstage can also press
+// "Everyone is home" at any time.
+function autoHome(fin) {
+  const quiet = fin?.open && !fin.home && S.bigMaze.out > 0 && S.bigMaze.in === 0 &&
+    !waitingSlot() && Object.values(people()).every(l => l.length === 0) &&
+    liveRooms().every(([, room]) => Object.keys(presentPlayers(room)).length === 0)
+  if (!quiet) { S.homeSince = 0; return }
+  if (!S.homeSince) S.homeSince = Date.now()
+  if (Date.now() - S.homeSince > 5000 && !S.homeSent) {
+    S.homeSent = true
+    admin.bringHome(true).catch(console.error).finally(() => { setTimeout(() => { S.homeSent = false }, 5000) })
+  }
+}
+
+// The way back: count who's on the road and who's home
 function watchBigMaze(id) {
   if (id === S.bigMazeId) return
   if (S.bigMazeUnsub) { S.bigMazeUnsub(); S.bigMazeUnsub = null }
@@ -218,8 +234,10 @@ function render() {
     : 'Not started. People who scan wait at the gate.'
   const fin = ses?.final
   const bigMazeText = fin?.roomId
-    ? `Big maze ${fin.open ? 'open' : 'closed'}: ${S.bigMaze.in} in, ${S.bigMaze.out} out.`
-    : 'Big maze not opened yet.'
+    ? `The way back is ${fin.open ? 'open' : 'closed'}: ${S.bigMaze.in} on the road, ${S.bigMaze.out} home.` +
+      (fin.home ? ' Everyone is home: the ending is playing.' : '')
+    : 'The way back is not open yet. Open it when the first groups have finished talking.'
+  autoHome(fin)
   const finaleText = `Finale: ${S.finale.done} game${S.finale.done === 1 ? '' : 's'} recorded` +
     (S.finale.games > S.finale.done ? `, ${S.finale.games - S.finale.done} still playing` : '') +
     (ses?.showFinale ? '. Showing on the laptop page.' : '.')
@@ -301,8 +319,9 @@ function render() {
       <p class="session">${esc(sessionText)}<br>${esc(config.battleEnabled ? finaleText : bigMazeText)}</p>
       ${ses?.open ? '' : '<button class="big" data-act="start">Start</button>'}
       ${fin?.open
-        ? '<button class="big" data-act="closefinal">Close the big maze</button>'
-        : '<button class="big" data-act="openfinal">Open the big maze</button>'}
+        ? '<button class="big" data-act="closefinal">Close the way back</button>'
+        : '<button class="big" data-act="openfinal">Open the way back</button>'}
+      ${fin?.open && !fin.home && S.bigMaze.out > 0 ? '<button class="big" data-act="home">Everyone is home</button>' : ''}
       ${!config.battleEnabled ? '' : ses?.showFinale
         ? '<button class="big" data-act="hidefinale">Hide finale</button>'
         : '<button class="big" data-act="showfinale">Show finale</button>'}
@@ -381,8 +400,9 @@ async function onClick(e) {
 
   switch (act) {
     case 'start':  return run('Start', admin.startSession)
-    case 'openfinal':  return run('Open the big maze', admin.openFinal)
-    case 'closefinal': return run('Close the big maze', admin.closeFinal)
+    case 'openfinal':  return run('Open the way back', admin.openFinal)
+    case 'closefinal': return run('Close the way back', admin.closeFinal)
+    case 'home':       return run('Everyone is home', () => admin.bringHome(true))
     case 'showfinale': return run('Show finale', () => admin.showFinale(true))
     case 'hidefinale': return run('Hide finale', () => admin.showFinale(false))
     case 'reset':

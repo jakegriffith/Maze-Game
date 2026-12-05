@@ -8,21 +8,30 @@ A multiplayer maze game for a digital storytelling class about belonging, moving
 - **Round 2 (same pair):** names revealed, may call out loud (not look at screens).
 - **After Round 2:** the pair chooses a color together (`src/screens/colour.js`; room.colour, then players/{uid}/{colour, pair, colourReady}); merging waits until both are ready. `carryPlayer` keeps colour + pair through merges.
 - **Round 3:** pairs merge into groups of 4 (longest-waiting pair; 60 s wait, then carry on as a pair). Touching links; the round ends when everyone is linked. Your original partner (same `pair`) is always visible (solid, pair colour); others appear as rings once linked.
-- **After Round 3:** the group discusses a question (`src/screens/question.js`); each taps done (players/{uid}/discussed); when all present are done → leave the room → "Waiting for the big maze." (`src/screens/final.js`).
-- **Big maze** (replaces the battle; `battleEnabled: false`): backstage "Open the big maze" writes /lobby/session/final {open, roomId, seed, grid}. Phones show an intro, then play a 35×35 maze zoomed to `finalViewCells` around their ball (game.js `opts.view`), writing only their own /rooms/{roomId}/players/{uid} at `finalWriteHz`; reaching the centre hole (black square) → done + ending screen (white on black: showMessage({dark: true}) → .screen-dark). index.html shows the whole maze with every dot (display.js `drawBig`). Reset clears it (second pass after 3 s for late writes).
+- **After Round 3:** the group discusses a question (`src/screens/question.js`, shown in the circle scene); each taps done (players/{uid}/discussed); when all present are done → leave the room → FINAL_WAIT "Night is coming. Stay with your group for now." (`src/screens/final.js`).
+- **Big maze — REPLACED by the way back (scenes/light.js, see above); game.js opts.view/hole/dark remain but are unused.** Old notes: backstage "Open the big maze" writes /lobby/session/final {open, roomId, seed, grid}. Phones show an intro, then play a 35×35 maze zoomed to `finalViewCells` around their ball (game.js `opts.view`), writing only their own /rooms/{roomId}/players/{uid} at `finalWriteHz`; reaching the centre hole (black square) → done + ending screen (white on black: showMessage({dark: true}) → .screen-dark). index.html shows the whole maze with every dot (display.js `drawBig`). Reset clears it (second pass after 3 s for late writes).
 - **Finale:** backstage "Show finale" sets /lobby/session/showFinale; index.html swaps the QR for one SVG tile per finished game in /lobby/finale (maze walls grey, paths coloured by team at that moment, ring at each switch, caption = result). Phones record their own path (4 Hz, tenths) during battles (chunks every 5 s) and Round 3 (written only on peaceful ending). `showPeacefulInFinale`.
 - **Round 4: battle, 4 vs 4 (switched off, `battleEnabled: false`).** After R3, groups queue for any other team (60 s, else peaceful ending). Red (claimer) vs Blue, everyone visible in team colours, speed builds over `accelSeconds`. No knockouts: collision loser converts to the winner's team. Order: more teammates within `allyRadius` (incl. self) → else higher speed toward the other → within `tieMargin` both bounce `bounceCells` from the meeting point. `conversionImmunitySeconds` after a change (losing then = bounce). Ends when all present players share a team: "Everyone is Blue." / "You started on Red." 
 - The maze grows with player count (`config.mazeSizes`: 2→12, 4→15, 8→18, 12→22). Ball size and speed are in cell units.
 
 Many groups play at once on a rolling basis. Entry is through a QR code on a separate display screen.
 
+**Cinematic story layer (Dec 2026, user-requested):** animated scenes carry the story between rounds; game logic is unchanged. Phone scenes live in `src/scenes/` (kit.js = shared stage on `#screen-scene`: canvas + fading words/buttons; one scene at a time; `currentScene()`), each called from main.js with a plain-screen fallback (`scene(play, fallback)`):
+  - `arrive.js` rest(): name → dot born (heartbeat, light floods) → "This is you." → sleeps on the gate / holding / pairing screens (REST_* labels in main.js). wake(): Round 1 intro on the same dot ("Time to find a friend.", "Let's find a friend").
+  - `meeting.js`: Round 1 found → same maze/positions as the game canvas; walls fall, orbit, "You found someone." → "Their name is X." → Continue (round2.js no longer re-reveals the name).
+  - colour screen shows the two dots with names; both ready → `bloom.js` (colour seeps + blooms, "This is your color.") → Continue → afterFound. Phase `bloom`.
+  - `four.js` pairWait() on merge-wait after R2; becomeFour() = Round 3 intro (other pair rolls in as rings, maze grows, lifted to corners, rules + Ready). Falls back to mountGroup if no partner or >2 others.
+  - `circle.js`: the question; group sits in a circle; done → "Waiting for your group." → FINAL_WAIT (paper dims).
+  - `light.js`: **the way back** (replaces the big maze; same /lobby/session/final {open, roomId} + /rooms/{roomId}/players/{uid}). Side-on night road (hold anywhere to roll; trampoline, seesaw), x in road units (LIGHT_START 60 … LIGHT_END 4000) written at 4 Hz; everyone else drawn as grey rings (phones read all players); light grows per arrival; arrive → done/doneAt. Backstage "Everyone is home" (or auto: everyone on the road home, nobody playing/waiting elsewhere for 5 s) sets final.home → everyone rises as stars → "Go back to your seat."
+  Projector (index.html): `src/screens/display.js` controls a 1920×1080 canvas stage: title card (TITLE "Little Dot", Begin) → opening film (`src/projector/opening.js`, FILM_END 96.3 s) → QR screen (`src/projector/lobby.js`: centred maze QR, trampoline + seesaw, everyone at the gate/holding/waiting rolls in and sleeps in a row with their name; let in → hops away) → way back (`src/projector/light.js`) whenever final.open. `index.html?qr` skips to the QR; mouse movement shows controls (±10 s, pause, skip, play opening again); `?debug` → `window.__projector`. Finale tiles kept for battle mode only.
+
 ## Visual Rules (Kindle aesthetic)
 
 - Black on off-white (`#f5f0e8`)
 - Serif font only (Georgia)
 - Thin lines, large type, lots of whitespace
-- No color (exception: battle team colours `config.red` / `config.blue`, user-requested), no gradients, no shadows, no animation (exception: index.html background maze with smoothly rolling balls, user-requested; text + QR on solid panels above it); exception: the big maze is night-themed — intro fades light→dark over `duskSeconds` (phone .dusk-layer; projector #final-fade), then the maze is white on black (game.js opts.dark, input.setTheme, display.js drawBig), safe centre a white square
-- Nothing eases or fades — changes happen instantly, like an e-ink refresh
+- No color (exceptions: battle team colours `config.red` / `config.blue`; pair colours), no shadows
+- Gameplay screens stay e-ink: no easing inside the mazes. Exception (user-approved, Dec 2026): the story scenes (src/scenes/, src/projector/) are cinematic — words fade, dots breathe/hop/roll, the way back is a night scene with a warm radial glow and stars
 - Designed for phone in portrait first
 
 ## Stack
@@ -38,11 +47,11 @@ Rounds 1–3 (pairs → groups of 4) + Round 4 Red vs Blue battle (4 vs 4) are b
 
 ## Pages (local: `python3 -m http.server 8000`)
 
-- `index.html` — laptop/projector screen with QR code → `phone.html` on same origin (`?url=...` overrides)
+- `index.html` — projector: title card → opening film → QR code (→ `phone.html` on same origin, `?url=...` overrides) with arrivals → the way back
 - `phone.html` — multiplayer phone flow
 - `backstage.html` — control dashboard on a second laptop (unlinked, no password)
 - `phone.html?solo` — solo tuning demo (full tuning panel, no Firebase)
-- `demo/` — standalone cinematic idea demos (no Firebase, not linked from the game): `demo/index.html` lists them. The projector opening film itself lives in a Design canvas (claude.ai artifact "Maze Opening"), not in the repo yet.
+- `demo/` — the standalone cinematic demos the scenes were built from (no Firebase, not linked from the game): `demo/index.html` lists them. The opening film is now in the game (src/projector/opening.js); the Design canvas "Maze Opening" was its draft.
 
 ## File Structure
 
@@ -77,7 +86,7 @@ src/
   main.js             — phone.html entry: ?solo → runSolo(), else → runMultiplayer()
                         runMultiplayer is a phase state machine (S.phase)
   screens/
-    display.js        — laptop QR screen (self-mounting script for index.html)
+    display.js        — projector controller (title, film, QR + arrivals, way back; finale tiles for battles)
     entry.js          — name input screen
     waiting.js        — mountWaiting(container, label, onCancel?)
     instructions.js   — Round 1 brief instructions

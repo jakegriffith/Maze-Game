@@ -1,6 +1,6 @@
 # Maze
 
-A phone game about belonging, made for a digital storytelling class. It moves from disembodiment to embodiment, from two strangers to a pair, to a group of four, and finally to everyone in the room sharing one big maze.
+A phone game about belonging, made for a digital storytelling class. It moves from disembodiment to embodiment, from two strangers to a pair, to a group of four, and finally to everyone in the room finding their way back to the light together, as strangers.
 
 People in the same room scan a QR code on a shared screen. Each gets a maze on their own phone and rolls a small ball through it.
 
@@ -9,9 +9,9 @@ People in the same room scan a QR code on a shared screen. Each gets a maze on t
 - **Then the pair chooses a color together** for their balls.
 - **Round 3 (4):** Your pair joins another pair. You can always see your original partner; the new pair appears only once you've bumped into them. Touching someone **links** you; the round ends when everyone is linked into one group, like a chain of hands.
 - **Then the four talk:** *"What is something you are searching for in your own life right now? Does it feel like a maze to you?"*
-- **The big maze:** when you open it from the dashboard, everyone enters one huge maze together. The projector shows every player's dot; each phone shows only its own ball, zoomed in. Find the hole in the center to get out.
+- **The way back:** when you open it from the dashboard, night falls and everyone rolls on their own toward a distant light, past the empty playground, among strangers. Each arrival makes the light brighter. When everyone is home, they all rise as stars and are sent back to their seats.
 
-The mazes grow as more people share them: 12×12 for 2, 15×15 for 4, and 35×35 for the big maze. Many groups play at once, on a rolling basis. (The old Round 4 battle is switched off; see **The Battle (switched off)** below.)
+The mazes grow as more people share them: 12×12 for 2, 15×15 for 4. Many groups play at once, on a rolling basis. (The old Round 4 battle is switched off; see **The Battle (switched off)** below.)
 
 ---
 
@@ -26,12 +26,12 @@ The mazes grow as more people share them: 12×12 for 2, 15×15 for 4, and 35×35
 
 The QR code always points at `phone.html` on whatever site the laptop page is open on, so it never needs updating.
 
-**Editing the laptop page** (all at the top of `src/screens/display.js`):
-- `TITLE`: the big heading ("You are stuck in a maze, and you need to find others to make your way out.").
-- `LINES`: the sentences that take turns under it, in order. Add, remove or reword them freely.
-- `ROTATE_SECONDS`: how long each line stays up. It changes instantly, with no fade.
-- `LIVE_NONE`, `LIVE_ONE`, `LIVE_MANY`: the small live line under the rotating one, showing how many people are waiting to play ("Someone is waiting for a partner." / "3 people are waiting."). Empty when nobody is waiting.
-- The background maze and its rolling balls: `displayBalls` (6), `displayBallSpeed` (2 cells a second) and `displayCellPx` (56, the size of a maze cell on screen) in `src/config.js`. A new maze is drawn each time the page loads. The balls pass behind the words and the QR code, which sit on solid panels so the code always scans. This page is the one place where things move smoothly.
+**The laptop page** opens on a title card. Press **Begin** to play the opening film (about 1½ minutes); it ends on the QR code. Add `?qr` to the address to go straight to the QR code. Move the mouse to show small controls in the bottom right: back/forward 10 seconds, pause, skip to the QR code, or play the opening again (space and the arrow keys work during the film too). Everyone who has typed their name rolls in along the bottom with their name and sleeps until they're let in. When backstage opens **the way back**, the page switches to the night landscape on its own.
+
+**Editing the laptop page:**
+- `TITLE`, `SUBTITLE` at the top of `src/screens/display.js`: the title card.
+- The film's captions: `CAPTIONS`, `LETS_GO`, `EPILOGUE` at the top of `src/projector/opening.js` (each with its start and end second).
+- "Scan with your phone.": `SCAN` in `src/projector/lobby.js`.
 - `CORRIDOR`: how thick the maze-QR walls are. Every width from 0.38 to 0.72 was tested to scan at laptop, projector and "back of the room" sizes; 0.45 looks most like a maze. Thinner than 0.38 is untested, so check it with a phone first.
 
 The maze QR keeps the three big corner squares and the small alignment square solid (scanners lock onto those) and uses the strongest error correction, so the stylised walls still scan.
@@ -40,28 +40,27 @@ The maze QR keeps the three big corner squares and the small alignment square so
 
 ## The Experience, Start to Finish
 
-1. **The laptop shows "You are stuck in a maze, and you need to find others to make your way out."** next to a QR code, over a maze with balls rolling through it.
-2. **"Hello Players!"** *"Welcome to the game of life. Try your best to find one other person in the maze."* A welcome screen with a Continue button, shown once, right after scanning (not again after "Begin again"). Then **"What should we call you?"**, with a smaller line under it: *"Someone will call out for you by this name."* The player types a name. From this first tap on, the phone's screen stays on (see **Screen stays on** below).
-3. **"Waiting for the game to begin."** Every waiting screen also says, in small type, *"Keep this screen open."* Nobody is paired until you press **Start** backstage. Anyone who arrives after Start sees **"Waiting to be let in."** until you let them in.
-4. **"Waiting for someone."** They're paired with the next person let in (with an odd number, one person waits here).
-5. **You, as a little dot.** A single black dot on the off-white screen, with your name under it, and: *"Hey Jake, right now you're just this little dot. We're about to pick you up and put you in this big maze. There are other people in the maze, so you don't need to be afraid. But you won't be able to see them for a little bit. Just roll around and see if you can find a friend."* Both tap **"Let's find a friend"** and are dropped into the maze, starting in opposite corners.
-6. **The maze.** A cross-shaped direction pad sits underneath. Hold a direction to roll; let go to coast to a stop. Pressing between two arms moves diagonally. For the first 10 seconds you're alone. After that, whenever your partner moves you see a short thin black line where they *just were*, never the partner themselves. It starts 1.5 seconds behind them, reaches back about 2.5 seconds, and thins away at its old end. When they stop, it catches up and disappears, so it only ever shows movement.
-7. **"You found someone."** Continue.
-8. **"Their name is Sam."** Round 2 instructions: you may call out to each other, but don't look at each other's screens. Ready → **"Waiting for Sam."**
+1. **The laptop opens on a title card**: *Little Dot*, over a slowly drifting maze. Press **Begin** and the opening film plays on the projector: a heartbeat of light in the dark, a dot is born and wakes up, gets put into a big maze, can't see the others, and goes to find friends. It ends with *"The best way out is always with a friend." / "But often the challenge can be to find them."* and then the QR code, with a trampoline and a seesaw on either side.
+2. **"Hello Players!"** A welcome screen, then **"What should we call you?"** The player types a name. From this first tap on, the phone's screen stays on.
+3. **Your dot is born.** The phone goes dark, a point of light beats (the phone buzzes with it), floods the screen, and a black dot appears with your name under it: *"This is you."* Then it falls asleep: *"Rest here until everyone arrives."* At the same moment, on the projector, your dot rolls in along the bottom of the QR screen with your name and goes to sleep there. Late arrivals (after Start) see *"Rest here. You'll be let in soon."*; once let in and waiting for a partner, *"Rest here. We're finding someone for you."*
+4. **Start** (backstage): the sleeping dots on the projector hop away as people are let in and paired.
+5. **Your dot wakes up**: blinks, stretches, looks around, hops. *"Time to find a friend."* *"You won't see anyone at first. Roll around until you bump into someone."* → **"Let's find a friend"** → *"Waiting for the other person."*
+6. **The maze (Round 1).** Direction pad underneath. After 10 seconds a thin trail shows where your partner just was, never the partner themselves.
+7. **You meet.** Everything holds still, your partner appears, a ring ripples out, the maze's walls fall away, and the two dots roll around each other. *"You found someone."* → *"Their name is Sam."* with both names under the dots → **Continue**.
+8. **"Round 2. Find Sam again in a new maze."** You may call out, but don't look at each other's screens. Ready.
 9. **Round 2**, then **"You found Sam."** *"Now go and find Sam in the room. Sit next to them."* Continue.
-10. **"Choose your color together."** *"Agree with Sam on one color. Either of you can pick."* Six round colors. Either partner taps one, and it shows as chosen on both phones straight away. Both tap **Ready** (→ **"Waiting for Sam."**). The pair keeps this color from now on.
-11. **"Waiting for others to join you."** The pair waits for another pair.
-12. **"Round 3. Your group: Sam, Ana, Ben and you."** Everyone starts apart in a new, bigger maze. Call out. Ready → **"Waiting for everyone."**
-13. **The maze.** Your ball is in your pair's color, and **your original partner is always visible** as a solid ball in the same color. The other pair is invisible until you bump into them; then they appear as thin rings in their color, joined by thin lines. The round ends when everyone is linked: **"You found each other."** Under it: *"Now go and find Ana and Ben in the room. Sit together."* (the other pair's names; a pair that carried on alone gets no extra line).
-14. **"Talk together."** *"What is something you are searching for in your own life right now? Does it feel like a maze to you?"* Each person taps **"We're done discussing."** and sees **"Waiting for your group."** until everyone in the group has tapped.
-15. **"Waiting for the big maze."** until you press **Open the big maze** on the dashboard. Groups that finish talking after it's open go straight in.
-16. **"It's getting dark out."** *"Head to the center of the maze where you know you'll be safe."* Everyone waiting gets this at the same moment, when you press Open the big maze. The screen starts light and slowly darkens to black over 6 seconds (`duskSeconds`), as if you're watching night fall; the words switch from black to white halfway. At the same moment the projector fades from light to the dark big maze. → **Begin**.
-17. **The big maze, at night.** Everything is inverted: black ground, the maze in thin white lines, the direction pad black with white lines. The phone shows only your own ball (white), zoomed in (about 9 cells across) and following you. The safe center is a solid white square, like a light left on. On the projector, every player is a white dot.
-18. **A black screen with white text:** **"Whew, you're back inside."** *"But look around. Do you recognize anyone around you?"* when you reach the white square. On the projector, you appear as a small black dot inside it.
+10. **"Choose your color together."** Your two dots, still black, with your names, above six colors. Either partner picks; both tap Ready. Then the dots touch, the color seeps into them and blooms across the screen: *"This is your color." "In the next maze, Sam will always be this color."* → Continue.
+11. **"Waiting for another pair."** Your two colored dots side by side.
+12. **Becoming four.** The other pair rolls in from the edge as rings, with their names: *"Noor and Leo are joining you."* The four huddle, a maze grows up around them, and everyone is lifted to a different corner; the others vanish, your partner stays. Then Round 3's rules and Ready. (A pair nobody joined within 60 seconds just sees the maze grow around the two of them.)
+13. **The maze (Round 3).** Your partner is always visible in your color; the other pair appears as rings once you bump into them. **"You found each other."** *"Now go and find Noor and Leo in the room. Sit together."*
+14. **The question.** The group's dots sit in a small circle and hop now and then, as if taking turns to speak: *"Talk together." "What is something you are searching for in your own life right now? Does it feel like a maze to you?"* → **"We're done discussing."** → *"Waiting for your group."*
+15. **"Night is coming. Stay with your group for now."** The screen dims a little, until you press **Open the way back** on the dashboard. Groups that finish talking after it's open go straight in.
+16. **The way back.** The phone fades to night: *"It's getting dark out." "Find your way to the light."* Hold anywhere on the screen to roll. You pass the empty trampoline and seesaw: *"Your friends seem to be gone."* Other dots roll along with you as grey rings with no names: *"You don't recognize anyone around you anymore." "That's all right. Keep going toward the light."* Every person who arrives makes the light brighter. When you arrive: *"You made it." "Your light helps the others find their way."* The projector shows the whole landscape with everyone's dot and *"N people have found the light."*
+17. **Everyone is home.** When everyone on the way back has arrived and nobody is still playing or waiting anywhere else, the dashboard sends the ending by itself after 5 seconds (or press **Everyone is home**). The light flares, every dot rises into the sky as a star (yours a little brighter), *"Everyone made it back."* → *"Go back to your seat."* → *"Look around. Who is next to you now?"*
 
 **How groups grow:** after Round 2, a pair joins the longest-waiting other pair to make a group of 4. If nobody is ready within **60 seconds**, the pair carries on to Round 3 as a pair.
 
-A pair that never merged (nobody came within 60 seconds) plays Round 3 as two, still talks about the question, and still goes into the big maze.
+A pair that never merged (nobody came within 60 seconds) plays Round 3 as two, still talks about the question, and still takes the way back.
 
 **If someone leaves:** the rest of the group keeps playing, and the round ends when everyone still there is linked. If you're the last one left, you see **"The other person left."**, **"Sam left."** or **"Everyone else left."** and a button to find someone new. Every waiting screen also has a small **Leave** link.
 
@@ -89,10 +88,12 @@ All wording lives in `src/screens/` and `src/main.js` and can be changed freely.
 - `COLOUR_TITLE`, `COLOUR_BODY` in `src/screens/colour.js` (choosing a color together)
 - `QUESTION_TITLE`, `QUESTION_TEXT`, `QUESTION_DONE`, `WAIT_FOR_GROUP` in `src/screens/question.js` (the group question)
 - `FIND_PARTNER` in `src/screens/round2.js` and `FIND_GROUP` in `src/screens/group.js` (the "go and find them in the room" lines)
-- `FINAL_WAIT`, `FINAL_TITLE`, `FINAL_BODY`, `END_TITLE`, `END_BODY` in `src/screens/final.js` (the big maze and the ending)
+- `FINAL_WAIT` in `src/screens/final.js` (waiting for the way back)
+- The way back's words: `SAY`, `HINT`, `ARRIVE`, `ALL_HOME`, `SEAT`, `LOOK` at the top of `src/scenes/light.js`
+- The other scenes' words sit at the top of each file in `src/scenes/` (arrive.js, meeting.js, bloom.js, four.js); the resting lines before Round 1 are `REST_*` in `src/main.js`
 - `KEEP_OPEN` in `src/screens/waiting.js` (on every waiting screen)
 - `ENDING_ALL`, `ENDING_MOSTLY`, `ENDING_EVEN`, `ENDING_STARTED` in `src/screens/battle.js` (battle endings and finale captions)
-- `TITLE`, `LINES`, `LIVE_*`, `FINALE_EMPTY` in `src/screens/display.js` (laptop page)
+- `TITLE`, `SUBTITLE`, `FINALE_EMPTY` in `src/screens/display.js` (laptop page)
 
 Every tunable number is in `src/config.js`:
 - `mazeSizes`, `maxGroup`, `mergeWaitSeconds`: maze sizes, group size, waiting time

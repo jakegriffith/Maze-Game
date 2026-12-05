@@ -40,8 +40,8 @@ export function letIn(uid) {
   return runTransaction(personRef(uid), (p) => (p ? { ...p, let: true } : undefined))
 }
 
-// The big maze: everyone in one maze, shown on the laptop page. Opening it
-// again after closing reuses the same maze.
+// The way back (the end): everyone on one road to the light, shown on the
+// laptop page. Opening it again after closing reuses the same road.
 export async function openFinal() {
   const cur = (await get(ref(db, 'lobby/session/final'))).val()
   if (cur?.roomId) return update(ref(db, 'lobby/session/final'), { open: true })
@@ -53,6 +53,12 @@ export async function openFinal() {
 
 export function closeFinal() {
   return update(ref(db, 'lobby/session/final'), { open: false })
+}
+
+// The way back: everyone is home. Phones and the projector play the ending
+// (everyone rises into the sky as stars, then "Go back to your seat.").
+export function bringHome(on = true) {
+  return update(ref(db, 'lobby/session/final'), { home: on ? true : null })
 }
 
 // Clear every room and queue; phones go back to the gate.

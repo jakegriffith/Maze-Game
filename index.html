@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>You are stuck in a maze.</title>
-  <!-- Laptop / projector screen. Shows a QR code that sends phones to phone.html -->
+  <title>Little Dot</title>
+  <!-- Laptop / projector screen: title card, opening film, QR code (to phone.html), the way back -->
   <script type="importmap">
     {
       "imports": {
@@ -27,90 +27,40 @@
       color: #111;
     }
 
-    /* Background maze with rolling balls (drawn in display.js) */
-    #maze-bg {
-      position: fixed;
-      inset: 0;
-      z-index: 0;
-      display: block;
-    }
-    #final-view {
-      position: fixed;
-      inset: 0;
-      z-index: 2;
-      display: block;
-    }
-    #final-fade {
-      position: fixed;
-      inset: 0;
-      z-index: 3;
-      background: #f5f0e8;
-      pointer-events: none;
-    }
-    #display, #finale {
-      position: relative;
-      z-index: 1;
-    }
+    /* The stage: title card background, the film, the QR screen and the
+       way back, all drawn in display.js on a 1920×1080 stage */
+    #stage { position: fixed; inset: 0; display: block; }
 
-    #display {
-      width: 100%;
-      height: 100%;
+    /* Title card: a panel over the drifting maze (sizes follow the stage) */
+    #title-card {
+      --u: min(1vw, 1.7778vh);
+      position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      background: #f5f0e8; border: 1px solid #111;
+      padding: calc(var(--u) * 3.3) calc(var(--u) * 5.7) calc(var(--u) * 3.75);
+      display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1.25);
+      text-align: center; z-index: 2;
     }
+    #title-card .title { font-size: calc(var(--u) * 5.8); font-weight: normal; letter-spacing: 0.02em; line-height: 1.05; white-space: nowrap; }
+    #title-card .subtitle { font-size: calc(var(--u) * 1.67); color: #555; }
+    #title-card button {
+      margin-top: calc(var(--u) * 2); min-width: calc(var(--u) * 11.5); height: calc(var(--u) * 3.75);
+      padding: 0 calc(var(--u) * 2); border: 1px solid #111; background: transparent; color: #111;
+      font: calc(var(--u) * 1.77) Georgia, serif; letter-spacing: 0.06em; cursor: pointer;
+    }
+    #title-card button:active { background: #111; color: #f5f0e8; }
 
-    .display-inner {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8vw;
-      padding: 6vh 6vw;
-      width: 100%;
-      height: 100%;
+    /* Small controls, bottom right, shown while the mouse moves */
+    #controls {
+      position: fixed; right: 20px; bottom: 16px; display: flex; gap: 8px; z-index: 3;
+      opacity: 0; transition: opacity 0.4s; pointer-events: none;
     }
-    .display-text {
-      display: flex;
-      flex-direction: column;
-      gap: 4vh;
-      max-width: 40vw;
-      background: #f5f0e8;    /* solid, so the balls pass behind the words */
-      padding: 3vh 2.5vw;
+    #controls.on { opacity: 1; pointer-events: auto; }
+    #controls button {
+      min-width: 44px; height: 40px; padding: 0 14px; border: 1px solid #6b655c; background: rgba(245,240,232,0.9);
+      color: #6b655c; font: 15px Georgia, serif; cursor: pointer;
     }
-    .display-title {
-      font-size: clamp(1.8rem, 3.6vw, 3.6rem);
-      line-height: 1.1;
-      letter-spacing: 0.01em;
-    }
-    .display-line {
-      font-size: clamp(1.4rem, 2.8vw, 2.8rem);
-      line-height: 1.35;
-      font-style: italic;
-      min-height: 2.7em;   /* room for two lines, so the layout doesn't jump */
-    }
-    .display-live {
-      font-size: clamp(1rem, 1.6vw, 1.6rem);
-      line-height: 1.4;
-      min-height: 1.4em;   /* keeps the layout still when it's empty */
-    }
-    .display-body {
-      font-size: clamp(1.1rem, 2vw, 2rem);
-      line-height: 1.6;
-    }
-    .display-url {
-      font-size: clamp(0.9rem, 1.2vw, 1.2rem);
-      color: #555;
-      word-break: break-all;
-    }
-    .display-qr {
-      flex-shrink: 0;
-      background: #f5f0e8;    /* solid quiet zone, so the code always scans */
-      width: min(70vh, 42vw);
-      padding: 2vw;
-      border: 1px solid #111;
-    }
-    .display-qr svg {
-      display: block;
-      width: 100%;
-      height: auto;
-    }
+    #finale { position: fixed; inset: 0; z-index: 4; background: #f5f0e8; }
+
     /* Finale: one tile per game, sized in JS to fit */
     #finale {
       width: 100%;
@@ -128,19 +78,22 @@
     }
     .finale-empty { font-size: clamp(1.4rem, 2.8vw, 2.8rem); font-style: italic; }
 
-    /* Portrait / narrow screens: stack QR under the text */
-    @media (max-aspect-ratio: 1/1) {
-      .display-inner { flex-direction: column; gap: 5vh; text-align: center; }
-      .display-text  { max-width: 90vw; }
-      .display-qr    { width: min(80vw, 55vh); }
-    }
   </style>
 </head>
 <body>
-  <canvas id="maze-bg"></canvas>
-  <canvas id="final-view" style="display:none"></canvas>
-  <div id="final-fade" style="display:none"></div>
-  <div id="display"></div>
+  <canvas id="stage"></canvas>
+  <div id="title-card">
+    <h1 class="title"></h1>
+    <p class="subtitle"></p>
+    <button></button>
+  </div>
+  <div id="controls">
+    <button data-act="back" aria-label="Back 10 seconds">−10 s</button>
+    <button data-act="pause">Pause</button>
+    <button data-act="fwd" aria-label="Forward 10 seconds">+10 s</button>
+    <button data-act="skip">Skip to the QR code</button>
+    <button data-act="opening">Play the opening again</button>
+  </div>
   <div id="finale" style="display:none"></div>
   <script type="module" src="src/screens/display.js"></script>
 </body>
