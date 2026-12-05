@@ -1,0 +1,60 @@
+/* Shared look for the demo pages: same Kindle look as the game
+   (black on off-white, Georgia, thin lines). */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root { --ink: #111; --paper: #f5f0e8; --grey: #6b655c; }
+html, body {
+  width: 100%;
+  height: 100%;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: Georgia, 'Times New Roman', serif;
+}
+button, .btn {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1rem;
+  background: none;
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  padding: 0.75rem 2.5rem;
+  min-height: 44px;
+  cursor: pointer;
+  letter-spacing: 0.05em;
+  text-decoration: none;
+  display: inline-block;
+}
+button:active, .btn:active { background: var(--ink); color: var(--paper); }
+input[type="text"] {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.5rem;
+  text-align: center;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--ink);
+  color: var(--ink);
+  padding: 0.5rem;
+  width: 100%;
+  max-width: 280px;
+  outline: none;
+}
+.ghost {
+  border: none;
+  color: var(--grey);
+  text-decoration: underline;
+  padding: 0.5rem 1rem;
+  font-size: 0.9rem;
+}
+.ghost:active { background: none; color: var(--ink); }
+/* Demo-only controls sit in a corner, small and grey */
+.demo-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+  z-index: 100;
+}

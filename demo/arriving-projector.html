@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Arriving (projector)</title>
+  <link rel="stylesheet" href="demo.css" />
+  <style>
+    html, body { overflow: hidden; background: #f5f0e8; }
+    #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    .demo-bar { justify-content: flex-end; }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <div class="demo-bar">
+    <button class="ghost" id="add">Demo: someone arrives</button>
+    <button class="ghost" id="auto">Demo: auto arrivals on</button>
+    <a class="ghost btn" href="index.html">All demos</a>
+  </div>
+
+<script>
+// The QR screen, drawn on a 1920×1080 stage scaled to fit the window.
+// Two friends on a trampoline (left), two on a seesaw (right), the QR in the middle.
+// Each person who arrives rolls in from the side of the screen and goes to sleep
+// in a row along the bottom, with their name under them.
+
+const NAMES = ['Ava', 'Sam', 'Noor', 'Leo', 'Maya', 'Jun', 'Iris', 'Theo', 'Zara', 'Eli',
+  'Rosa', 'Kai', 'Lena', 'Omar', 'Bea', 'Finn', 'Ines', 'Raf', 'Gus', 'Mia', 'Tess', 'Ari']
+const ROLL_SPEED = 520       // px per second while rolling in
+const ROW_Y = 1000           // where the sleeping arrivals rest (bottom of the dots)
+const ROW_GAP = 64
+const D = 30                 // arrival dot size
+
+const cv = document.getElementById('stage'), ctx = cv.getContext('2d')
+const qr = new Image(); qr.src = 'qr.svg'
+let scale = 1, ox = 0, oy = 0
+function size() {
+  const dpr = window.devicePixelRatio || 1
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr
+  scale = Math.min(innerWidth / 1920, innerHeight / 1080)
+  ox = (innerWidth - 1920 * scale) / 2; oy = (innerHeight - 1080 * scale) / 2
+  ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ox, dpr * oy)
+}
+addEventListener('resize', size); size()
+
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
+const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1)
+const hump = (t, a, b) => Math.sin(Math.PI * seg(t, a, b))
+
+function ball(cx, bottom, d, sx = 1, sy = 1, alpha = 1) {
+  ctx.save(); ctx.globalAlpha = alpha
+  ctx.translate(cx, bottom); ctx.scale(sx, sy)
+  ctx.beginPath(); ctx.arc(0, -d / 2, d / 2, 0, Math.PI * 2); ctx.fillStyle = '#111'; ctx.fill()
+  ctx.restore()
+}
+function line(path, w) { ctx.lineWidth = w; ctx.strokeStyle = '#111'; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); path(); ctx.stroke() }
+
+// ── Playground (same as the opening's last slide) ─────────────────────
+const G = 860, TX = 330, SX = 1590
+function playground(t) {
+  const top = G - 78
+  let dip = 0
+  ;[[TX - 38, 0], [TX + 38, 0.5]].forEach(([x, off]) => {
+    const u = ((t / 1.5 + off) % 1 + 1) % 1, contact = Math.max(0, 1 - Math.min(u, 1 - u) / 0.09)
+    dip = Math.max(dip, 26 * contact)
+    ball(x, top + 26 * contact - 4 * u * (1 - u) * 240, 44, 1 + 0.22 * contact, 1 - 0.26 * contact)
+  })
+  line(() => { ctx.moveTo(TX - 150, top); ctx.quadraticCurveTo(TX, top + 2 * dip, TX + 150, top) }, 3)
+  line(() => {
+    ctx.moveTo(80, G); ctx.lineTo(600, G); ctx.moveTo(1320, G); ctx.lineTo(1840, G)
+    ctx.moveTo(TX - 125, top); ctx.lineTo(TX - 125, G); ctx.moveTo(TX + 125, top); ctx.lineTo(TX + 125, G)
+    ctx.moveTo(SX - 38, G); ctx.lineTo(SX, G - 58); ctx.lineTo(SX + 38, G); ctx.closePath()
+  }, 2)
+  const py = G - 58, ph = 2 * Math.PI * t / 2.6, th = 0.24 * Math.sin(ph), c = Math.cos(th), s = Math.sin(th)
+  line(() => { ctx.moveTo(SX - 230 * c, py - 230 * s); ctx.lineTo(SX + 230 * c, py + 230 * s) }, 4)
+  ;[[-195, Math.max(0, -Math.sin(ph))], [195, Math.max(0, Math.sin(ph))]].forEach(([d, up]) => {
+    const hop = 34 * Math.pow(Math.max(0, Math.sin(ph * 2 + (d < 0 ? Math.PI / 2 : -Math.PI / 2))), 6) * up
+    ball(SX + d * c + 22 * s, py + d * s - hop, 44)
+  })
+}
+
+// ── Arrivals ─────────────────────────────────────────────────────────
+const arrivals = []
+function slotX(i) {                       // fill from the middle outwards: 0, +1, −1, +2, −2…
+  const k = Math.ceil(i / 2) * (i % 2 ? 1 : -1)
+  return 960 + k * ROW_GAP
+}
+function arrive(now) {
+  const i = arrivals.length
+  if (i >= 26) return
+  const x = slotX(i), fromLeft = x < 960 || (x === 960 && Math.random() < 0.5)
+  const startX = fromLeft ? -40 : 1960
+  arrivals.push({ name: NAMES[i % NAMES.length], x, startX, born: now, dur: Math.abs(x - startX) / ROLL_SPEED, seed: Math.random() * 6 })
+}
+document.getElementById('add').onclick = () => arrive(performance.now())
+let autoTimer = null
+document.getElementById('auto').onclick = (e) => {
+  if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; e.target.textContent = 'Demo: auto arrivals on'; return }
+  e.target.textContent = 'Demo: auto arrivals off'
+  const next = () => { arrive(performance.now()); autoTimer = setTimeout(next, 2500 + Math.random() * 3500) }
+  next()
+}
+
+function drawArrival(a, now) {
+  const t = (now - a.born) / 1000
+  const u = seg(t, 0, a.dur), e = 1 - Math.pow(1 - u, 3)       // rolls in, slowing down
+  const x = a.startX + (a.x - a.startX) * e
+  const fade = seg(t, 0, 0.4)
+  let sx = 1, sy = 1, y = ROW_Y
+  const stop = t - a.dur
+  if (stop > 0) {
+    const land = hump(stop, 0, 0.3); sx *= 1 + 0.18 * land; sy *= 1 - 0.18 * land   // bumps to a stop
+    y -= 14 * hump(stop, 0.6, 0.95)                                                 // one little hop hello
+    const sleep = seg(stop, 1.5, 3)                                                 // then settles to sleep
+    const b = Math.sin((now / 1000 + a.seed) * 2 * Math.PI / 3.6)
+    sx *= 1 + 0.05 * sleep + 0.04 * b * sleep; sy *= 1 - 0.07 * sleep + 0.04 * b * sleep
+  }
+  ball(x, y, D, sx, sy, fade)
+  ctx.globalAlpha = seg(stop, 0.6, 1.6)
+  ctx.fillStyle = '#111'; ctx.font = '15px Georgia, serif'; ctx.textAlign = 'center'
+  ctx.fillText(a.name, a.x, ROW_Y + 24)
+  ctx.globalAlpha = 1
+}
+
+function frame(now) {
+  requestAnimationFrame(frame)
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#f5f0e8'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.restore()
+  if (qr.complete) ctx.drawImage(qr, 660, 130, 600, 600)
+  ctx.fillStyle = '#111'; ctx.font = '44px Georgia, serif'; ctx.textAlign = 'center'
+  ctx.fillText('Scan with your phone.', 960, 800)
+  playground(now / 1000)
+  arrivals.forEach(a => drawArrival(a, now))
+}
+requestAnimationFrame(frame)
+</script>
+</body>
+</html>

@@ -42,6 +42,7 @@ Rounds 1–3 (pairs → groups of 4) + Round 4 Red vs Blue battle (4 vs 4) are b
 - `phone.html` — multiplayer phone flow
 - `backstage.html` — control dashboard on a second laptop (unlinked, no password)
 - `phone.html?solo` — solo tuning demo (full tuning panel, no Firebase)
+- `demo/` — standalone cinematic idea demos (no Firebase, not linked from the game): `demo/index.html` lists them. The projector opening film itself lives in a Design canvas (claude.ai artifact "Maze Opening"), not in the repo yet.
 
 ## File Structure
 
