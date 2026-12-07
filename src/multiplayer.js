@@ -468,6 +468,21 @@ export function writeColourReady(roomId, uid, colour) {
   return update(playerRef(roomId, uid), { colour, pair: roomId, colourReady: true })
 }
 
+// The private colour pick (after Round 2)
+export function writePick(roomId, uid, colour) {
+  return set(ref(db, `rooms/${roomId}/players/${uid}/pick`), colour)
+}
+
+// The pair leader writes the colour verdict once (first one wins)
+export function writeVerdict(roomId, verdict) {
+  return runTransaction(ref(db, `rooms/${roomId}/verdict`), (cur) => cur || verdict)
+}
+
+// Read the secret message and went to the middle of the room
+export function writeLeft(roomId, uid) {
+  return set(ref(db, `rooms/${roomId}/players/${uid}/left`), true)
+}
+
 export function writeDiscussed(roomId, uid) {
   return set(ref(db, `rooms/${roomId}/players/${uid}/discussed`), true)
 }

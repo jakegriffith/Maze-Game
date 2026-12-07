@@ -18,6 +18,7 @@ export function mountQuestion(container, onDone) {
   container.querySelector('.screen-label').textContent = QUESTION_TITLE
   container.querySelector('.question-text').textContent = QUESTION_TEXT
   const btn = container.querySelector('button')
+  if (!onDone) { btn.remove(); return }      // no done button: people leave instead
   btn.textContent = QUESTION_DONE
   btn.addEventListener('click', onDone, { once: true })
 }

@@ -9,11 +9,11 @@
 import { startScene, currentScene, seg, io, inC, outBack, hump, squashDot, buzz, PAPER, INK } from './kit.js'
 
 // ── Words ─────────────────────────────────────────────────────────────
-const HELLO = 'This is you.'
+const HELLO = 'This is you! Isn’t that nice?'
 const KEEP_OPEN = 'Keep this screen open.'
-const WAKE = 'Time to find a friend.'
+const WAKE = 'Time to find a friend!'
 const WAKE_NOTE = 'You won’t see anyone at first.\nRoll around until you bump into someone.'
-const WAKE_BUTTON = 'Let’s find a friend'
+const WAKE_BUTTON = 'Let’s find a friend!'
 const LEAVE = 'Leave'
 
 // ── Timing (seconds) ──────────────────────────────────────────────────

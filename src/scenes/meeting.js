@@ -10,8 +10,8 @@
 import { startScene, seg, io, hump, nameAt, buzz, wallSegments, PAPER, INK } from './kit.js'
 import { config } from '../config.js'
 
-const FOUND = 'You found someone.'
-const NAME = (name) => `Their name is ${name}.`
+const FOUND = 'You found someone! Well done!'
+const NAME = (name) => `Their name is ${name}. They’ll do for now.`
 const CONTINUE = 'Continue'
 
 const HOLD = 0.9             // stillness at the moment of touching

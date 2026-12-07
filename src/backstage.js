@@ -8,6 +8,7 @@ import { db, signIn } from './firebase.js'
 import { config } from './config.js'
 import { presentPlayers } from './multiplayer.js'
 import * as admin from './admin.js'
+import { FILM_END } from './projector/opening.js'
 
 const root = document.getElementById('backstage')
 
@@ -234,7 +235,15 @@ function render() {
   const wayBackText = !fin?.open
     ? (fin?.roomId ? 'Closed (the projector shows the QR code).' : 'Not yet.')
     : `Happening now: ${S.bigMaze.in} on their way, ${S.bigMaze.out} reached the light.`
-  const starsText = fin?.home ? 'Playing now.' : 'Not yet.'
+  // The secret messages: who has read theirs and gone to the middle
+  let inR3 = 0, gone = 0
+  for (const [, room] of liveRooms()) {
+    if ((room.stage || 0) < config.lastLinkRound) continue
+    for (const p of Object.values(presentPlayers(room))) { inR3++; if (p.left) gone++ }
+  }
+  const secretText = inR3 === 0 ? 'No group has reached Round 3 yet.'
+    : `${gone} of ${inR3} people in Round 3 or the circle have gone to the middle of the room.` +
+      (ses?.whisperNow ? ' (Sent to everyone.)' : '')
   const waitingToStart = ppl.gate.length + ppl.holding.length
   const startText = ses?.open
     ? `Started at ${ses.startedAt ? timeOfDay(ses.startedAt) : '…'}.`
@@ -247,11 +256,11 @@ function render() {
   const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
   const projectorText = !projAlive ? 'The projector page (index.html) isn’t open, or can’t connect.' :
     proj.mode === 'title' ? 'The projector shows the title card. Press Play, or Begin on the projector.' :
-    proj.mode === 'film'  ? `${proj.paused ? 'Paused' : 'Playing the film'}: ${mmss(proj.t)} of 1:36.` :
+    proj.mode === 'film'  ? `${proj.paused ? 'Paused' : 'Playing the film'}: ${mmss(proj.t)} of ${mmss(Math.round(FILM_END))}.` :
     proj.mode === 'qr'    ? 'The projector shows the QR code.' :
                             'The projector shows the way back to the light.'
   // Which step is next (highlighted)
-  const step = fin?.home ? 5 : fin?.open ? 5 : ses?.open ? 4 : (projAlive && proj.mode === 'qr') ? 3 : 2
+  const step = ses?.whisperNow ? 5 : inR3 > 0 ? 4 : ses?.open ? 3 : (projAlive && proj.mode === 'qr') ? 3 : 2
   const stepClass = (n) => (n === step ? 'now' : n < step ? 'done' : '')
   const finaleText = `Finale: ${S.finale.done} game${S.finale.done === 1 ? '' : 's'} recorded` +
     (S.finale.games > S.finale.done ? `, ${S.finale.games - S.finale.done} still playing` : '') +
@@ -360,18 +369,14 @@ function render() {
         <p class="explain">Wait until most people have scanned in, then press Start. Everyone waiting is paired up and Round 1 begins on their phones. Anyone who scans later waits under <i>Scanned in after Start</i> below until you let them in.</p>
       </li>
       <li class="${stepClass(4)}">
-        <div class="step-head"><span class="step-name">The ending: send everyone into the night</span>
-          ${fin?.open
-            ? '<button data-act="closefinal">Undo: put the QR code back on the projector</button>'
-            : '<button class="big" data-act="openfinal">Send everyone into the night</button>'}</div>
-        <p class="status">${esc(wayBackText)}</p>
-        <p class="explain">Press this when most groups have finished talking about their question (they leave the Rooms list below). Every phone goes dark, and each person rolls on their own toward a light, among strangers. The projector shows everyone on the way. Groups still talking join in when they finish.</p>
+        <div class="step-head"><span class="step-name">The secret messages</span>
+          ${ses?.whisperNow ? '' : '<button class="big" data-act="secrets">Send everyone’s secret message now</button>'}</div>
+        <p class="status">${esc(secretText)}</p>
+        <p class="explain">This happens by itself. From about 20 seconds into the 4-person maze, each phone gets its own private message at its own moment, spread over about 2½ minutes: they were sorted into the wrong group, and should casually leave the conversation and wait in the middle of the room. One person in each group never gets it (they're told they fit in perfectly). Press the button only if it's taking too long: everyone still waiting gets theirs within a few seconds.</p>
       </li>
       <li class="${stepClass(5)}">
-        <div class="step-head"><span class="step-name">Everyone rises as stars</span>
-          ${fin?.open && !fin.home ? '<button class="big" data-act="home">Do it now</button>' : ''}</div>
-        <p class="status">${esc(starsText)}</p>
-        <p class="explain">This happens by itself a few seconds after the last person reaches the light, as long as no one is still playing or waiting anywhere. Press <i>Do it now</i> if someone's phone died on the way and it won't start. Then the phones and projector say: “Go back to your seat.” For the next group, press Reset session.</p>
+        <div class="step-head"><span class="step-name">The end</span></div>
+        <p class="explain">Nothing to press. People wait in the middle of the room; their phones keep saying their new group is almost here. It never comes. The one left in each circle sees “Waiting for your group.” For the next audience, press Reset session.</p>
       </li>
       ${!config.battleEnabled ? '' : `<li><div class="step-head"><span class="step-name">Finale</span>${ses?.showFinale
         ? '<button class="big" data-act="hidefinale">Hide finale</button>'
@@ -449,6 +454,7 @@ async function onClick(e) {
 
   switch (act) {
     case 'start':  return run('Start', admin.startSession)
+    case 'secrets':    return run('Send secret messages now', admin.sendSecretsNow)
     case 'openfinal':  return run('Send everyone into the night', admin.openFinal)
     case 'closefinal': return run('Put the QR code back', admin.closeFinal)
     case 'home':       return run('Everyone rises as stars', () => admin.bringHome(true))

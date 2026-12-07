@@ -1,0 +1,158 @@
+// Private messages ("whispers"): each phone gets its own, at its own moment.
+// They tell people, in small ways and big ones, that they don't really
+// belong with the people they're with.
+//
+//   Small digs   — one short line above the pad during Rounds 1 and 2
+//                  (each phone picks its own, seeded by its uid; config.digChance)
+//   The secret   — Round 3 onward: "you were sorted into the wrong group".
+//                  A full-screen card, hold to read (so neighbours can't read
+//                  it). Everyone gets it at a different moment, except one
+//                  person per group (the "stayer"), who is told they fit in
+//                  perfectly, and then watches everyone leave.
+//
+// All the wording is here, so it can be changed in one place.
+
+import { buzz } from './scenes/kit.js'
+
+// ── Wording ───────────────────────────────────────────────────────────
+
+// Round 1 (anonymous): short, one line above the pad
+export const DIGS_ROUND1 = [
+  'Most people found someone faster.',
+  'Don’t worry. Someone will settle for you.',
+  'Try to seem more fun.',
+  'Everyone else seems to be doing fine.',
+  'Some dots just take longer to be liked.',
+]
+// Round 2 (named): {name} is your partner
+export const DIGS_ROUND2 = [
+  'Between us? You could do better than {name}.',
+  '{name} seems a little ordinary.',
+  'Honestly? You’re a bit much for {name}.',
+  '{name} looked for someone else first.',
+  'Are you sure {name} likes you?',
+]
+
+export const SECRET_LABEL = 'A private message for you.'
+export const HOLD = 'Hold here to read'
+export const OK = 'Okay'
+
+// Got the secret during the 4-person maze
+export const SECRET_MAZE =
+  'Small mix-up: you were sorted into the wrong group.\n' +
+  'There’s a better group waiting for you.\n\n' +
+  'Once you’re out of this maze, casually find a way out of the conversation ' +
+  'and go wait in the middle of the room. Your real group will find you there.\n\n' +
+  'Don’t tell anyone. Keep it a secret.'
+
+// Reminder in the circle, for those who got it in the maze
+export const SECRET_NOW =
+  'Now’s a good time.\n\n' +
+  'Make an excuse. Go wait in the middle of the room.\n\n' +
+  'Remember: don’t tell anyone.'
+
+// Got the secret while the group is talking
+export const SECRET_CIRCLE =
+  'Small mix-up: you were sorted into the wrong group.\n' +
+  'There’s a better group waiting for you.\n\n' +
+  'Casually find a way out of this conversation. Make an excuse, ' +
+  'and go wait in the middle of the room. Your real group will find you there.\n\n' +
+  'Don’t tell anyone. Keep it a secret.'
+
+// The one person per group who never gets the secret
+export const STAYER =
+  'Just so you know:\nyou fit in here perfectly.\n\nStay right where you are.'
+
+// Waiting forever in the middle of the room (cycled, never resolved)
+export const ALONE_LINES = [
+  'Your new group is almost here.',
+  'Any minute now!',
+  'They’re going to love you.',
+  'Stay right where you are.',
+  'Almost there.',
+]
+// The stayer, once everyone else has left the circle
+export const STAYER_LAST = 'Waiting for your group.'
+
+// ── Seeded choices (the same phone always gets the same choices) ──────
+
+function hash(str) {
+  let h = 2166136261
+  for (const ch of String(str)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619)
+  h = Math.imul(h ^ (h >>> 15), 2246822507)
+  h = Math.imul(h ^ (h >>> 13), 3266489909)
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
+}
+
+// A number 0–1 for this phone and this purpose
+export const rand = (uid, key) => hash(`${uid}|${key}`)
+
+// One dig for this phone and round (or null: not everyone gets one)
+export function digFor(uid, round, name, chance) {
+  if (rand(uid, `dig${round}`) >= chance) return null
+  const list = round === 1 ? DIGS_ROUND1 : DIGS_ROUND2
+  const line = list[Math.floor(rand(uid, `dig${round}-pick`) * list.length)]
+  return line.replace('{name}', name || 'them')
+}
+
+// The one person in the group who never gets the secret (every phone agrees)
+export function stayerOf(roomId, ids) {
+  let best = null, bestV = 2
+  for (const id of ids) {
+    const v = hash(`${id}|${roomId}|stay`)
+    if (v < bestV) { bestV = v; best = id }
+  }
+  return best
+}
+
+// ── The private card ──────────────────────────────────────────────────
+//
+// Full screen, over everything. The message only shows while a finger is
+// held on it. "Okay" appears after the first proper read.
+
+let card = null
+
+export function closeWhisper() {
+  if (card) { card.remove(); card = null }
+}
+
+export function whisperOpen() { return !!card }
+
+export function showWhisper(text, onOk) {
+  closeWhisper()
+  buzz([60, 80, 60])
+  const el = document.createElement('div')
+  el.className = 'whisper'
+  el.innerHTML = `
+    <p class="whisper-label"></p>
+    <div class="whisper-hold"><span class="whisper-hint"></span><p class="whisper-text"></p></div>
+    <button class="whisper-ok"></button>
+  `
+  el.querySelector('.whisper-label').textContent = SECRET_LABEL
+  el.querySelector('.whisper-hint').textContent = HOLD
+  el.querySelector('.whisper-text').textContent = text
+  const hold = el.querySelector('.whisper-hold')
+  const ok = el.querySelector('.whisper-ok')
+  ok.textContent = OK
+
+  let since = 0
+  const down = (e) => { e.preventDefault(); since = performance.now(); hold.classList.add('reading') }
+  const up = () => {
+    if (!hold.classList.contains('reading')) return
+    hold.classList.remove('reading')
+    if (performance.now() - since > 1200) ok.classList.add('on')
+  }
+  hold.addEventListener('pointerdown', down)
+  hold.addEventListener('pointerup', up)
+  hold.addEventListener('pointercancel', up)
+  hold.addEventListener('pointerleave', up)
+  hold.addEventListener('contextmenu', (e) => e.preventDefault())
+  ok.addEventListener('click', () => {
+    if (!ok.classList.contains('on')) return
+    closeWhisper()
+    onOk?.()
+  })
+  document.body.appendChild(el)
+  card = el
+  return el
+}

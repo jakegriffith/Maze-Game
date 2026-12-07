@@ -11,9 +11,9 @@
 
 import { startScene, currentScene, seg, io, outC, lerp, lookDot, nameAt, buzz, joinNames, PAPER, INK } from './kit.js'
 
-const WAITING = 'Waiting for another pair.'
+const WAITING = 'Waiting for another pair. Someone will want you!'
 const KEEP_OPEN = 'Keep this screen open.'
-const JOINING = (names) => `${joinNames(names)} ${names.length === 1 ? 'is' : 'are'} joining you.`
+const JOINING = (names) => `Great news! ${joinNames(names)} ${names.length === 1 ? 'has' : 'have'} been chosen for you.`
 const LEAVE = 'Leave'
 const READY = 'Ready'
 const RULES_HEAD = (round) => `Round ${round} · your group:`

@@ -1,7 +1,7 @@
 export const config = {
   // Must match version.txt (both bumped on every push). The dashboard compares
   // them to tell you when it's running an old copy and needs a hard reload.
-  version: '2026-12-05.1',
+  version: '2026-12-06.1',
 
   // Maze
   gridSize: 12,        // cells per side in solo mode (multiplayer: see mazeSizes)
@@ -44,6 +44,16 @@ export const config = {
 
   // After Round 2 each pair chooses a colour together (user-requested colours)
   pairColours: ['#b3261e', '#1f4e9c', '#2e7d4f', '#b8860b', '#6a3d9a', '#111111'],
+  colourTakenChance: 0.3,  // different picks: chance the pair gets a colour neither chose anyway
+
+  // Private messages ("whispers", src/whispers.js). The secret "wrong group"
+  // message comes this long after Round 3 starts, plus a random part of the spread
+  whisperStartSeconds: 20,
+  whisperSpreadSeconds: 150,
+  digChance: 0.7,          // chance of each small dig (Round 1, Round 2, waiting)
+
+  // The opening film's music (index.html); missing file = silent film
+  filmAudio: 'audio/opening.mp3',
 
   // The big maze at the end: everyone in one maze, find the hole in the centre
   finalGrid: 35,         // cells per side (odd, so there's a true centre cell)

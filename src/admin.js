@@ -58,6 +58,12 @@ export async function openFinal() {
   })
 }
 
+// The secret messages: every phone still waiting for its own moment gets
+// it within a few seconds (one person per group is still left out)
+export function sendSecretsNow() {
+  return set(ref(db, 'lobby/session/whisperNow'), serverTimestamp())
+}
+
 export function closeFinal() {
   return update(ref(db, 'lobby/session/final'), { open: false })
 }

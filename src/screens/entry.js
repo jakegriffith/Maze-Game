@@ -2,8 +2,8 @@
 // calls onSubmit(name) when confirmed.
 
 // Welcome, shown right after scanning (not again after "Begin again")
-const WELCOME_TITLE = 'Hello Players!'
-const WELCOME_BODY  = 'Welcome to the game of life.\nTry your best to find one other person in the maze.'
+const WELCOME_TITLE = 'Welcome to The Maze™!'
+const WELCOME_BODY  = 'The only way you’ll ever find friends.\nTry your best. Everyone else is.'
 
 // The smaller line under the question
 const NAME_HINT = 'Someone will call out for you by this name.'

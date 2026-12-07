@@ -101,8 +101,8 @@ async function runMultiplayer() {
   const { mountGroup, FIND_GROUP }    = await import('./screens/group.js')
   const { mountBattle, ENDING_ALL, ENDING_MOSTLY, ENDING_EVEN, ENDING_STARTED } = await import('./screens/battle.js')
   const { mountMessage }      = await import('./screens/message.js')
-  const { mountColour }       = await import('./screens/colour.js')
-  const { mountQuestion, WAIT_FOR_GROUP, QUESTION_TITLE, QUESTION_TEXT, QUESTION_DONE } = await import('./screens/question.js')
+  const { mountColour, decideColour, VERDICT_TAKEN, VERDICT_WON, VERDICT_LOST, COLOUR_WAIT } = await import('./screens/colour.js')
+  const { mountQuestion, WAIT_FOR_GROUP, QUESTION_TITLE, QUESTION_TEXT } = await import('./screens/question.js')
   const { FINAL_WAIT } = await import('./screens/final.js')
   // Animated moments between the rounds (src/scenes/). Each one has a plain
   // screen to fall back on, so a scene that fails can never stop the game.
@@ -113,6 +113,8 @@ async function runMultiplayer() {
   const { circle } = await import('./scenes/circle.js')
   const { light, LIGHT_START } = await import('./scenes/light.js')
   const { currentScene } = await import('./scenes/kit.js')
+  const { alone } = await import('./scenes/alone.js')
+  const W = await import('./whispers.js')
   const scene = (play, fallback) => {
     try { return play() } catch (err) { console.error(err); fallback(); return null }
   }
@@ -179,7 +181,6 @@ async function runMultiplayer() {
     noticeTimer: null,
     notice: null,        // battle: the line shown above the pad, if any
     trail: null,         // Round 1: { start, pts: { uid: [{ t, x, y }] } } (see partnerTrails)
-    colourUI: null,      // the colour screen (to show the partner's pick)
     colour: null,        // my pair's colour, once chosen
     rec: null,           // finale recording of this round (battle, or Round 3 in case it ends peacefully)
     battlePlayers: {},   // battle: latest player records
@@ -189,6 +190,13 @@ async function runMultiplayer() {
     gen: 0,              // bumps on every Reset
     inPeople: false,     // listed in /lobby/people (gate, holding, alone)
     unsubPerson: null,
+    digTimer: null,      // the small dig above the pad (Rounds 1 and 2)
+    secretTimer: null,   // the secret "wrong group" message (Round 3 on)
+    remindTimer: null,   // "now's a good time" in the circle (got it in the maze)
+    secretGot: null,     // 'maze' | 'circle' once it has come
+    stayer: false,       // the one in the group who never gets the secret
+    whisperSeen: null,   // last /lobby/session/whisperNow seen (backstage "send now")
+    circle: null,        // the circle scene, while the group talks
   }
 
   const debug = new URLSearchParams(location.search).has('debug')
@@ -206,6 +214,7 @@ async function runMultiplayer() {
   // ── Entry ──────────────────────────────────────────────────────────
 
   function goToEntry() {
+    clearWhispers()
     dropPerson()
     leaveCurrentRoom()
     S.phase = 'entry'
@@ -243,11 +252,18 @@ async function runMultiplayer() {
     else if (epoch !== S.epoch) { S.epoch = epoch; onReset(); return }
     if (S.phase === 'gate') showGate()
     if (S.phase === 'final-wait' && session?.final?.open) finalIntro()
+    // Backstage: "send everyone's secret message now" (within a few seconds each)
+    const now = session?.whisperNow || null
+    if (now && now !== S.whisperSeen) {
+      S.whisperSeen = now
+      if (S.secretTimer) { clearTimeout(S.secretTimer); S.secretTimer = setTimeout(fireSecret, Math.random() * 8000) }
+    }
   }
 
   // Backstage pressed Reset: drop everything, wait at the gate again
   function onReset() {
     S.gen++
+    clearWhispers()
     if (S.finalRoomId) { mp.leaveFinal(S.finalRoomId, S.uid).catch(console.error); S.finalRoomId = null }
     if (['entry', 'signing-in'].includes(S.phase)) return
     if (S.lobby) { const l = S.lobby; S.lobby = null; l.cancel().catch(console.error) }
@@ -382,7 +398,7 @@ async function runMultiplayer() {
 
   // Fires whenever anything in the room changes
   function onRoom(snap) {
-    if (['finished', 'left', 'entry'].includes(S.phase)) return
+    if (['finished', 'left', 'entry', 'alone'].includes(S.phase)) return
     const room = snap.val()
     if (!room) return roomVanished()
     S.room = room
@@ -413,6 +429,9 @@ async function runMultiplayer() {
     // "alone" test: the others may already have gone on to the big maze)
     if (S.phase === 'question-wait' && ids.every(id => players[id].discussed)) return groupDone()
 
+    // Talking in the circle: people who left fade out; the stayer stays
+    if (S.phase === 'question' || S.phase === 'question-wait') return updateCircle(room, players)
+
     if (ids.length < 2) return everyoneLeft()
     S.otherNames = ids.filter(id => id !== S.uid).map(id => players[id].name)
 
@@ -436,9 +455,14 @@ async function runMultiplayer() {
       return onFound()
     }
 
-    if (S.phase === 'colour') return S.colourUI?.select(room.colour || null)
+    if (S.phase === 'colour') return
     if (S.phase === 'colour-wait') {
-      if (ids.every(id => players[id].colourReady)) goBloom()
+      if (room.verdict) return goBloom(room.verdict, players)
+      // Both have picked: the lower uid decides, once
+      if (ids.every(id => players[id].pick) && S.uid === [...ids].sort()[0]) {
+        const picks = Object.fromEntries(ids.map(id => [id, players[id].pick]))
+        mp.writeVerdict(S.roomId, decideColour(S.roomId, picks)).catch(console.error)
+      }
       return
     }
 
@@ -531,8 +555,8 @@ async function runMultiplayer() {
     const colour = me.colour || S.colour || config.ink
     return {
       colour,
-      partner: pid ? { name: players[pid].name, colour: players[pid].colour || colour } : null,
-      others: ids.filter(id => id !== pid).map(id => ({ name: players[id].name, colour: players[id].colour || config.ink })),
+      partner: pid ? { id: pid, name: players[pid].name, colour: players[pid].colour || colour } : null,
+      others: ids.filter(id => id !== pid).map(id => ({ id, name: players[id].name, colour: players[id].colour || config.ink })),
     }
   }
 
@@ -553,6 +577,10 @@ async function runMultiplayer() {
     S.lastBounce = S.room.bounces?.[S.uid]?.id || null
     input.setDisabled(null)
     setNotice(null)
+    if (!S.battle) {
+      scheduleDig()
+      if (S.stage === config.lastLinkRound) scheduleSecret()
+    }
 
     // Start spot: corners/edges in finding rounds; your team's edge in the battle
     const start = S.battle
@@ -746,12 +774,12 @@ async function runMultiplayer() {
   }
 
   // A short line above the pad ("You're on Blue now."); play carries on
-  function setNotice(text) {
+  function setNotice(text, seconds = config.conversionNoticeSeconds) {
     clearTimeout(S.noticeTimer)
     S.notice = text
     if (!input) return
     input.setNotice(text)
-    if (text) S.noticeTimer = setTimeout(() => { S.notice = null; input.setNotice(null) }, config.conversionNoticeSeconds * 1000)
+    if (text) S.noticeTimer = setTimeout(() => { S.notice = null; input.setNotice(null) }, seconds * 1000)
   }
 
   // ── Round 1 trails ─────────────────────────────────────────────────
@@ -992,16 +1020,27 @@ async function runMultiplayer() {
     }
   }
 
-  // Both have chosen the colour: it blooms, then on to the next part
-  function goBloom() {
+  // Both have picked and the game has decided: the colour blooms, with
+  // each phone's own verdict, then on to the next part
+  function goBloom(verdict, players) {
     if (S.phase !== 'colour-wait') return
     S.phase = 'bloom'
+    const colour = verdict.colour
+    const pid = Object.keys(players).find(id => id !== S.uid)
+    const partner = S.otherNames[0] || ''
+    const text = verdict.kind === 'taken' ? VERDICT_TAKEN
+      : verdict.winner === S.uid ? VERDICT_WON(partner) : VERDICT_LOST(partner)
+    S.colour = colour
+    mp.writeColourReady(S.roomId, S.uid, colour).catch(console.error)
     const next = () => {
       if (S.phase !== 'bloom') return
       S.phase = 'found'
       afterFound()
     }
-    scene(() => bloom({ colour: S.room?.colour || S.colour || config.ink, partner: S.otherNames[0] || '', myName: S.name, onContinue: next }), next)
+    scene(() => bloom({
+      colour, partner, myName: S.name, onContinue: next,
+      verdict: text, myPick: players[S.uid]?.pick, theirPick: pid ? players[pid]?.pick : null,
+    }), () => showMessage({ label: text, body: '', button: 'Continue', onButton: next }))
   }
 
   function afterFound() {
@@ -1010,7 +1049,7 @@ async function runMultiplayer() {
     if (room?.ended === 'peace') return peacefulEnding()
     if (room && room.stage > S.stage) return goIntro(room.stage)
     // After Round 2: choose a colour together (before the group grows)
-    if (S.stage === 2 && !room?.players?.[S.uid]?.colourReady) return goColour()
+    if (S.stage === 2 && !room?.players?.[S.uid]?.colourReady && !room?.verdict) return goColour()
     // After Round 3: talk about the question (no battle)
     if (S.stage === config.lastLinkRound && !config.battleEnabled) return goQuestion()
     S.phase = 'merge-wait'
@@ -1033,17 +1072,14 @@ async function runMultiplayer() {
 
   function goColour() {
     S.phase = 'colour'
-    S.colourUI = mountColour(screen('group'), S.otherNames[0] || '', S.room?.colour || null,
-      (colour) => mp.writeRoomColour(S.roomId, colour).catch(console.error),
-      () => {
-        const colour = S.room?.colour
-        if (!colour || S.phase !== 'colour') return
+    mountColour(screen('group'), S.otherNames[0] || '',
+      (colour) => {
+        if (S.phase !== 'colour') return
         S.phase = 'colour-wait'
-        S.colour = colour
         // Show the waiting screen first: saving can move us on straight away
-        mountWaiting(screen('waiting'), `Waiting for ${S.otherNames[0] || 'the other person'}.`, findPartner)
+        mountWaiting(screen('waiting'), COLOUR_WAIT(S.otherNames[0] || 'the other person'), findPartner)
         showScreen('waiting')
-        mp.writeColourReady(S.roomId, S.uid, colour).catch(console.error)
+        mp.writePick(S.roomId, S.uid, colour).catch(console.error)
       }, S.name)
     showScreen('group')
   }
@@ -1053,31 +1089,109 @@ async function runMultiplayer() {
   function goQuestion() {
     S.phase = 'question'
     const plain = () => {
-      mountQuestion(screen('group'), () => {
-        if (S.phase !== 'question') return
-        S.phase = 'question-wait'
-        // Show the waiting screen first: saving can move us on straight away
-        mountWaiting(screen('waiting'), WAIT_FOR_GROUP)
-        showScreen('waiting')
-        mp.writeDiscussed(S.roomId, S.uid).catch(console.error)
-      })
+      mountQuestion(screen('group'), null)   // no done button: people leave instead
       showScreen('group')
     }
     // The group sits in a small circle while they talk
     const g = groupLooks()
-    const people = [{ colour: g.colour, kind: 'me' }]
-    if (g.partner) people.push({ colour: g.partner.colour, kind: 'fill' })
-    for (const o of g.others) people.push({ colour: o.colour, kind: 'ring' })
-    let sc = null
-    sc = scene(() => circle({
-      people, title: QUESTION_TITLE, question: QUESTION_TEXT, doneLabel: QUESTION_DONE,
-      onDone: () => {
-        if (S.phase !== 'question') return
-        S.phase = 'question-wait'
-        sc?.setWait(WAIT_FOR_GROUP)
-        mp.writeDiscussed(S.roomId, S.uid).catch(console.error)
-      },
-    }), plain)
+    const people = [{ id: S.uid, colour: g.colour, kind: 'me' }]
+    if (g.partner) people.push({ id: g.partner.id, colour: g.partner.colour, kind: 'fill' })
+    for (const o of g.others) people.push({ id: o.id, colour: o.colour, kind: 'ring' })
+    S.circle = scene(() => circle({ people, title: QUESTION_TITLE, question: QUESTION_TEXT }), plain)
+    S.circlePeople = people.slice(1).map(p => p.id)
+    // Got the secret in the maze: a nudge, once they've sat down for a bit
+    if (S.secretGot === 'maze' && !S.stayer) remindLater(15 + Math.random() * 20)
+    // Never got it yet (no Round 3 maze on this phone, e.g. moved in late)
+    if (!S.secretGot && !S.secretTimer) scheduleSecret()
+    if (S.room) updateCircle(S.room, mp.presentPlayers(S.room))
+  }
+
+  // Who has left the circle (read the secret, or closed their phone)
+  function updateCircle(room, players) {
+    const ids = S.circlePeople || []
+    const gone = new Set(ids.filter(id => !players[id] || room.players?.[id]?.left))
+    if (S.circle && !S.circle.stopped) {
+      S.circle.setGone(gone)
+      if (ids.length && gone.size === ids.length) S.circle.setWait(W.STAYER_LAST)
+    }
+  }
+
+  // ── Private messages (src/whispers.js) ─────────────────────────────
+
+  function clearWhispers() {
+    clearTimeout(S.digTimer); clearTimeout(S.secretTimer); clearTimeout(S.remindTimer)
+    S.digTimer = S.secretTimer = S.remindTimer = null
+    S.secretGot = null
+    S.stayer = false
+    S.circle = null
+    W.closeWhisper()
+  }
+
+  // A small dig above the pad, partway through Round 1 or 2 (not everyone)
+  function scheduleDig() {
+    clearTimeout(S.digTimer)
+    const stage = S.stage
+    if (stage !== 1 && stage !== 2) return
+    const line = W.digFor(S.uid, stage, S.otherNames[0], config.digChance)
+    if (!line) return
+    const at = 12 + W.rand(S.uid, `digAt${stage}`) * 25
+    S.digTimer = setTimeout(() => {
+      if (S.phase === 'playing' && S.stage === stage) setNotice(line, 6)
+    }, at * 1000)
+  }
+
+  // Round 3 begins: each phone picks its own moment for the secret
+  function scheduleSecret() {
+    clearTimeout(S.secretTimer)
+    if (S.secretGot) return
+    const ids = Object.keys(mp.presentPlayers(S.room || {}))
+    S.stayer = ids.length > 1 && W.stayerOf(S.roomId, ids) === S.uid
+    S.whisperSeen = S.session?.whisperNow || null
+    const wait = config.whisperStartSeconds + W.rand(S.uid, `secret|${S.roomId}`) * config.whisperSpreadSeconds
+    S.secretTimer = setTimeout(fireSecret, wait * 1000)
+  }
+
+  function fireSecret() {
+    S.secretTimer = null
+    if (S.secretGot) return
+    const inMaze = S.phase === 'playing' && S.stage === config.lastLinkRound
+    const inCircle = S.phase === 'question' || S.phase === 'question-wait'
+    if (!inMaze && !inCircle) {
+      // In between (found screen, intro…): try again in a moment
+      if (S.stage === config.lastLinkRound && ['found', 'intro', 'ready-wait', 'merge-wait'].includes(S.phase)) {
+        S.secretTimer = setTimeout(fireSecret, 5000)
+      }
+      return
+    }
+    S.secretGot = inMaze ? 'maze' : 'circle'
+    if (inMaze && input) input.setDisabled(null)   // let go of the pad
+    if (S.stayer) return W.showWhisper(W.STAYER, null)
+    if (inMaze) return W.showWhisper(W.SECRET_MAZE, null)
+    W.showWhisper(W.SECRET_CIRCLE, goAlone)
+  }
+
+  // "Now's a good time": for those who got the secret in the maze
+  function remindLater(seconds) {
+    clearTimeout(S.remindTimer)
+    S.remindTimer = setTimeout(() => {
+      if (S.phase !== 'question' && S.phase !== 'question-wait') return
+      if (W.whisperOpen()) return remindLater(10)
+      W.showWhisper(W.SECRET_NOW, goAlone)
+    }, seconds * 1000)
+  }
+
+  // Read the secret: off to the middle of the room, to wait forever
+  function goAlone() {
+    if (S.phase === 'alone') return
+    clearTimeout(S.remindTimer); clearTimeout(S.secretTimer)
+    stopLoop()
+    S.phase = 'alone'
+    S.circle = null
+    if (S.roomId) mp.writeLeft(S.roomId, S.uid).catch(console.error)
+    scene(() => alone({ colour: S.colour || config.ink, lines: W.ALONE_LINES }), () => {
+      mountWaiting(screen('waiting'), W.ALONE_LINES[0])
+      showScreen('waiting')
+    })
   }
 
   // Everyone has talked: leave the group and wait for (or enter) the big maze
