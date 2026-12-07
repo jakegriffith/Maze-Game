@@ -20,7 +20,7 @@
 import QRCode from 'qrcode'
 import { config } from '../config.js'
 import { generateMaze } from '../maze.js'
-import { drawTitle, drawFilm, FILM_END } from '../projector/opening.js'
+import { drawTitle, drawFilm, FILM_END, musicLevel } from '../projector/opening.js'
 import { createLobby } from '../projector/lobby.js'
 import { createLight } from '../projector/light.js'
 
@@ -170,6 +170,7 @@ function syncAudio(gesture = false) {
     }
     const end = audio.duration
     if (end && V.filmT >= end - 0.05) { if (!audio.paused) audio.pause(); return }   // the music is shorter than the film
+    audio.volume = musicLevel(V.filmT)       // e.g. drops out during the rain
     if (audio.readyState >= 1 && Math.abs(audio.currentTime - V.filmT) > AUDIO_DRIFT) audio.currentTime = V.filmT
     // start it (at most once a second if the browser refuses, e.g. no click on this page yet)
     if (audio.paused && !audioPending && (gesture || performance.now() - audioTried > 1000)) {
