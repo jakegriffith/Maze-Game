@@ -7,6 +7,9 @@
 //   → when backstage opens the way back: the night landscape with everyone's
 //     dot heading for the light, and the stars at the end (src/projector/light.js)
 //
+// The film's music: audio/opening.mp3 (optional; if it's missing the film
+// just plays silently). It follows the film's clock (see syncAudio).
+//
 // index.html?qr skips straight to the QR screen. The film is started, paused,
 // skipped and replayed from the dashboard (backstage.html); this page stays clean.
 //
@@ -23,7 +26,7 @@ import { createLight } from '../projector/light.js'
 
 // ── Words ─────────────────────────────────────────────────────────────
 
-const TITLE = 'The Maze'
+const TITLE = 'The Maze™'
 const SUBTITLE = ''          // a smaller line under the title (empty = none)
 const BEGIN = 'Begin'
 
@@ -141,7 +144,43 @@ card.querySelector('.subtitle').textContent = SUBTITLE
 card.querySelector('.subtitle').hidden = !SUBTITLE
 const beginBtn = card.querySelector('button')
 beginBtn.textContent = BEGIN
-beginBtn.addEventListener('click', () => setMode('film'))
+beginBtn.addEventListener('click', () => { setMode('film'); syncAudio(true) })
+
+// The film's music. Follows the film clock: plays while the film plays,
+// pauses with it, jumps when the film is skipped (re-syncs if it drifts more
+// than 0.3 s), stops at the end of the film or when the QR screen takes over.
+// A missing or broken file is ignored, silently.
+const AUDIO_SRC = 'audio/opening.mp3'
+const AUDIO_DRIFT = 0.3
+const audio = new Audio()
+audio.preload = 'auto'
+let audioBroken = false
+let audioPending = false
+let audioTried = -1e9
+audio.addEventListener('error', () => { audioBroken = true })
+audio.src = AUDIO_SRC
+function syncAudio(gesture = false) {
+  if (audioBroken) return
+  try {
+    const want = V.mode === 'film' && !V.paused && !lightOpen() && !(finale.show && config.battleEnabled) && V.filmT < FILM_END
+    if (!want) {
+      if (!audio.paused) audio.pause()
+      if (V.mode !== 'film' && audio.currentTime > 0 && audio.readyState >= 1) audio.currentTime = 0
+      return
+    }
+    const end = audio.duration
+    if (end && V.filmT >= end - 0.05) { if (!audio.paused) audio.pause(); return }   // the music is shorter than the film
+    if (audio.readyState >= 1 && Math.abs(audio.currentTime - V.filmT) > AUDIO_DRIFT) audio.currentTime = V.filmT
+    // start it (at most once a second if the browser refuses, e.g. no click on this page yet)
+    if (audio.paused && !audioPending && (gesture || performance.now() - audioTried > 1000)) {
+      audioPending = true
+      audioTried = performance.now()
+      const p = audio.play()
+      if (p && p.then) p.then(() => { audioPending = false }, () => { audioPending = false })
+      else audioPending = false
+    }
+  } catch { /* never let the music stop the film */ }
+}
 
 function setMode(mode) {
   V.mode = mode
@@ -178,6 +217,7 @@ function frame(now) {
   requestAnimationFrame(frame)
   const dt = Math.min(0.1, (now - last) / 1000)
   last = now
+  syncAudio()
   try {
     if (finale.show && config.battleEnabled) return
     if (lightOpen()) {
@@ -400,4 +440,4 @@ requestAnimationFrame(frame)
 watchLive()
 
 // Testing aid (index.html?debug)
-if (params.has('debug')) window.__projector = { V, lobby, setMode }
+if (params.has('debug')) window.__projector = { V, lobby, setMode, audio }
