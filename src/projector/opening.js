@@ -2,20 +2,20 @@
 //
 // Title card: a maze drifting slowly, dots rolling through it (Begin is a
 // button over it, in index.html). Then the film: a cheery, slightly too
-// cheery ad for The Maze™ (~68 s; music: audio/opening.mp3, run by display.js).
-//   0–5 s    darkness, a quick double heartbeat of light, the light floods in
-//   5–12 s   a dot is born, blinks, does an eager little hop — "Hi there!…"
-//   12–19 s  picked up, dropped into the maze, bouncy landing — "…A fun one!"
-//   19–25 s  the camera pulls back, the letterbox opens — "lots of other dots"
-//   25–37 s  the other dots: a pair hopping in perfect sync, a trio in a conga
-//            line, a show-off spinning circles — "Most dots find friends!";
-//            hard cut out of the maze to a snapshot montage: friend groups in
-//            hats pose, jump, flash, and freeze into photos with a testimonial
-//            on each; then one dot alone under its own little rain cloud (the
-//            music drops out) — "Some don't."; hard cut back
-//   37–47 s  our dot rolls off; three friends join, hopping identically, in step
-//   47–58 s  the maze fades; the four circle, too smooth, too fast
-//   58–68 s  product card: The Maze™, tagline, fine print; fade to the QR screen
+// cheery ad for The Maze™ (~36 s; music: audio/opening.mp3, run by display.js).
+//   0–3 s    darkness, a quick double heartbeat of light, the light floods in
+//   3–6.5 s  a dot is born, blinks, does an eager little hop — "Hi there!…"
+//   6.5–10 s picked up, dropped into the maze, bouncy landing — "…A fun one!"
+//   10–14 s  the camera pulls back, the letterbox opens — "lots of other dots";
+//            a pair hopping in sync, a trio in a conga line, a show-off spinning
+//   14–19 s  "Most dots find friends!": hard cut to a snapshot montage — friend
+//            groups in hats pose, jump, flash, and freeze into photos with a
+//            testimonial on each
+//   19–22 s  one dot alone under its own little rain cloud (the music drops
+//            out) — "Some don't."; hard cut back
+//   22–28 s  our dot rolls off; three friends join, hopping identically, in step
+//   28–31 s  the maze fades; the four circle — "a few friends, or alone forever"
+//   31–36 s  product card: The Maze™, tagline, fine print; fade to the QR screen
 // All wording is in WORDS, all timings in B (seconds of film time).
 // After FILM_END the QR screen takes over (lobby.js).
 
@@ -30,7 +30,6 @@ const WORDS = {
   most: 'Most dots find friends!',
   some: 'Some don’t.',
   good: 'Let’s make sure you’re one of the good ones!',
-  scared: 'There’s nothing to be scared of.',
   choice: 'It’s a simple choice: a few friends, or alone forever.',
   product: 'The Maze',
   mark: '™',
@@ -48,52 +47,51 @@ const WORDS = {
 // ── Beats (film seconds: [start, end]) ────────────────────────────────
 
 const B = {
-  glow:       [0.4, 1.3],    // a pinpoint of light appears in the dark
-  beats:      [1.5, 2.6],    // two quick heartbeats (each a lub-dub)
-  flood:      [3.3, 5.0],    // the light floods the screen
-  born:       [5.3, 6.6],    // the dot pops into being
-  capHi:      [6.4, 11.8],
-  blink:      [7.5, 7.8],
-  hop1:       [8.5, 9.4],    // eager little hops
-  hop2:       [9.6, 10.25],
-  lift:       [12.2, 13.2],  // picked up…
-  capMaze:    [12.6, 18.6],
-  drop:       [13.35, 13.75],// …and dropped
-  bounce1:    [13.75, 14.45],// bouncy landing
-  bounce2:    [14.45, 14.9],
-  mazeIn:     [13.7, 15.4],
-  pullBack:   [19, 24.5],    // the camera pulls back to the whole maze
-  letterbox:  [19, 24],      // the black bars open out
-  capOthers:  [19.4, 24.8],
-  crowd:      [21, 24],      // the other dots fade in (staggered)
-  capMost:    [25.2, 33.4],  // runs across the maze and the snapshots
-  snap1:      [27.4, 29.4],  // hard cut out of the maze: a pair in party hats poses — flash
-  snap2:      [29.4, 31.4],  // a trio (top hat, bow, sunglasses) — flash
-  snap3:      [31.4, 33.4],  // four in identical crowns — flash
-  rain:       [33.4, 37],    // hard cut: one dot alone under its own rain cloud
-  capSome:    [33.7, 37],
-  duck:       [33.4, 37],    // the music drops almost to nothing (display.js)
-  follow:     [37, 39.6],    // hard cut back to the maze; the camera moves in and follows our dot
-  friendsIn:  [37.6, 38.8],
-  roll:       [38.6, 46.4],  // our dot rolls off, gathering three friends
-  capGood:    [38.4, 46.6],
-  mazeOut:    [47, 49],
-  toCircle:   [47, 50],      // the four glide into a circle
-  capScared:  [48.4, 52.8],
-  capChoice:  [53.1, 57.6],
-  toLogo:     [57.4, 59.8],  // the circle shrinks into a logo
-  title:      [59, 60.4],
-  tagline:    [60.8, 62],
-  fine:       [63.6, 65.2],
-  fadeOut:    [66.4, 68],
+  glow:       [0.2, 0.7],    // a pinpoint of light appears in the dark
+  beats:      [0.8, 1.4],    // two quick heartbeats (each a lub-dub)
+  flood:      [1.8, 2.8],    // the light floods the screen
+  born:       [3.0, 3.8],    // the dot pops into being
+  capHi:      [3.3, 7.2],
+  blink:      [4.3, 4.5],
+  hop1:       [4.8, 5.5],    // eager little hops
+  hop2:       [5.6, 6.05],
+  lift:       [6.6, 7.3],    // picked up…
+  capMaze:    [7.0, 10.4],
+  drop:       [7.4, 7.75],   // …and dropped
+  bounce1:    [7.75, 8.3],   // bouncy landing
+  bounce2:    [8.3, 8.65],
+  mazeIn:     [7.7, 8.9],
+  pullBack:   [10, 13],      // the camera pulls back to the whole maze
+  letterbox:  [10, 12.8],    // the black bars open out
+  capOthers:  [10.2, 13.6],
+  crowd:      [10.8, 12.6],  // the other dots fade in (staggered)
+  capMost:    [13.4, 19.4],  // runs across the end of the maze and the snapshots
+  snap1:      [14, 15.8],    // hard cut out of the maze: a pair in party hats poses — flash
+  snap2:      [15.8, 17.6],  // a trio (top hat, bow, sunglasses) — flash
+  snap3:      [17.6, 19.4],  // four in identical crowns — flash
+  rain:       [19.4, 22.4],  // hard cut: one dot alone under its own rain cloud
+  capSome:    [19.6, 22.4],
+  duck:       [19.4, 22.4],  // the music drops almost to nothing (display.js)
+  follow:     [22.4, 24],    // hard cut back to the maze; the camera moves in and follows our dot
+  friendsIn:  [22.8, 23.6],
+  roll:       [23.6, 27.6],  // our dot rolls off, gathering three friends
+  capGood:    [23.2, 27.8],
+  mazeOut:    [28, 29.2],
+  toCircle:   [28, 29.6],    // the four glide into a circle
+  capChoice:  [28.4, 31.6],
+  toLogo:     [31.2, 32.6],  // the circle shrinks into a logo
+  title:      [32.2, 33],
+  tagline:    [33.1, 33.8],
+  fine:       [33.9, 34.6],
+  fadeOut:    [34.8, 36],
 }
 
-export const FILM_END = 68
+export const FILM_END = 36
 
 const CAPTIONS = [
   ['hi', 'capHi', 46], ['maze', 'capMaze', 46], ['others', 'capOthers', 46],
   ['most', 'capMost', 52], ['some', 'capSome', 52], ['good', 'capGood', 58],
-  ['scared', 'capScared', 52], ['choice', 'capChoice', 52],
+  ['choice', 'capChoice', 52],
 ]
 
 // ── Stage ─────────────────────────────────────────────────────────────
@@ -103,7 +101,7 @@ const AX = 960, AY = 470
 const S0 = 200, S1 = 820 / N, S2 = 88, TS = 96
 const DOT = 0.6                      // dot diameter, in cells
 const GAP = 0.72                     // spacing in the line of friends, in path steps
-const FRIENDS_AT = [6, 11, 16]       // where the friends wait along our route
+const FRIENDS_AT = [4, 7, 10]       // where the friends wait along our route
 const win = (t, a, b) => Math.min(io(seg(t, a, a + 1.2)), 1 - io(seg(t, b - 1, b)))
 const sg = (t, k) => seg(t, B[k][0], B[k][1])
 const lerp = (a, b, k) => a + (b - a) * k
@@ -163,7 +161,7 @@ function buildMaze() {
   }
 
   // our dot's route, and the room the other dots keep from it (and each other)
-  const ours = route(start, 22)
+  const ours = route(start, 13)
   const taken = new Set()
   const claim = (ids) => ids.forEach((i) => { taken.add(i); for (const v of adj[i]) taken.add(v) })
   claim(ours.ids)
@@ -296,7 +294,7 @@ function stroke(ctx, w, colour, draw) {
 // Each snapshot (time τ from its start): the group slides together and jumps
 // (live, full screen); at FREEZE the camera flashes and the frame appears;
 // the photo then settles onto the pile, with its testimonial underneath.
-const FREEZE = 0.95
+const FREEZE = 0.7
 const PHOTO_X = 960, PHOTO_Y = 430
 const SNAPS = [
   { beat: 'snap1', words: ['snap1', 'who1'], props: ['party', 'party'],
@@ -352,9 +350,9 @@ function prop(ctx, kind, x, y, d, tilt) {
 // one snapshot's picture, centred on (0, 0); tf = its time (frozen after FREEZE)
 function snapScene(ctx, snap, tf) {
   const d = 110, n = snap.at.length
-  const come = io(seg(tf, 0.05, 0.5))                 // slide together
-  const jump = Math.sin(Math.PI * seg(tf, 0.5, 1.4))  // jump: the photo catches them at the top
-  const crouch = hump(tf, 0.38, 0.55)
+  const come = io(seg(tf, 0.05, 0.35))                 // slide together
+  const jump = Math.sin(Math.PI * seg(tf, 0.35, 1.05))  // jump: the photo catches them at the top
+  const crouch = hump(tf, 0.25, 0.38)
   snap.at.forEach((x0, j) => {
     const x = x0 * (1.5 - 0.5 * come)
     const lift = 46 * jump
@@ -508,7 +506,7 @@ export function drawFilm(ctx, t) {
 
   // ── the other dots
   if (t > B.crowd[0] && t < B.mazeOut[1]) {
-    const fadeIn = (i) => io(seg(t, B.crowd[0] + i * 0.3, B.crowd[0] + i * 0.3 + 1))
+    const fadeIn = (i) => io(seg(t, B.crowd[0] + i * 0.15, B.crowd[0] + i * 0.15 + 0.8))
     const out = 1 - io(sg(t, 'mazeOut'))
     // a pair, hopping in perfect sync
     {
