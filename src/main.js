@@ -1000,9 +1000,19 @@ async function runMultiplayer() {
                        'You found each other.',
       body,
       button: 'Continue',
-      onButton: k === 1 ? goCheckin : afterFound,
+      onButton: k === 1 ? goCheckin : k === 2 ? goCheckin2 : afterFound,
     })
     maybeLead(S.room, mp.presentPlayers(S.room))
+  }
+
+  // After Round 2: "you've only met 40% of our standards" (everyone)
+  function goCheckin2() {
+    if (S.phase !== 'found' || S.stage !== 2) return afterFound()
+    const next = () => { if (S.phase === 'found') afterFound() }
+    scene(() => rejected({
+      colour: S.colour || config.ink, label: W.REJECT_LABEL, text: W.CHECKIN2_TEXT,
+      button: W.CHECKIN_BUTTON, onButton: next, delay: 0.8,
+    }), () => showMessage({ label: W.REJECT_LABEL, body: W.CHECKIN2_TEXT, button: W.CHECKIN_BUTTON, onButton: next }))
   }
 
   // After Round 1: "you took X to find your friend… are you okay?" (everyone)

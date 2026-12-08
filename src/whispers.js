@@ -83,6 +83,13 @@ export const CHECKIN_TEXT =
   'Let’s see if we can increase that effort next time!!!'
 export const CHECKIN_BUTTON = 'Continue'
 
+// After Round 2 (everyone, still in the pair)
+export const CHECKIN2_TEXT =
+  'Hey, just checking in!\n\n' +
+  'You’ve only met 40% of our social connection standards.\n\n' +
+  'Is there any particular reason you’re experiencing repeated difficulties?\n\n' +
+  'If you don’t improve in this next round, you may lose your friendship benefits.'
+
 export function timeInWords(seconds) {
   const t = Math.max(1, Math.round(seconds))
   const m = Math.floor(t / 60), s = t % 60
