@@ -3,7 +3,7 @@
 
 // Welcome, shown right after scanning (not again after "Begin again")
 const WELCOME_TITLE = 'Welcome to The Maze™!'
-const WELCOME_BODY  = 'The only way you’ll ever find friends.\nTry your best. Everyone else is.'
+const WELCOME_BODY  = 'Friendship, delivered at scale.\nTry your best. Everyone else is.'
 
 // The smaller line under the question
 const NAME_HINT = 'Someone will call out for you by this name.'

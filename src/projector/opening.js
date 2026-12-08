@@ -25,22 +25,22 @@ import { clamp, seg, io, inC, outBack, hump } from './util.js'
 
 const WORDS = {
   hi: 'Hi there! Right now, you’re just this little dot.',
-  maze: 'We’ve built the most efficient team building activity.',
-  others: 'There are lots of other dots in here.',
-  most: 'Most dots find friends!',
-  some: 'Some don’t.',
-  good: 'Let’s make sure you’re one of the good ones!',
-  choice: 'It’s a simple choice: a few friends, or alone forever.',
+  maze: 'We’re excited to introduce you to our innovative, interactive connection-building environment.',
+  others: 'You’ll be immersed in a dynamic ecosystem of like-minded individuals.',
+  most: 'The majority of our participants achieve successful social integration.',
+  some: 'Some participants do not.',
+  good: 'Let’s position you for a successful outcome!',
+  choice: 'Level up your friendship.',
   product: 'The Maze',
   mark: '™',
-  tagline: 'The only way you’ll ever find friends.',
+  tagline: 'Friendship, delivered at scale.',
   fine: 'Being alone is also an option.',
   // the snapshot testimonials (written on each photo) and who said them
   snap1: '“We found each other in under a minute!”',
   who1: '— Dot & Dot',
-  snap2: '“Best friends since Round 1.”',
+  snap2: '“Our synergy has never been higher.”',
   who2: '— Dot, Dot & Dot',
-  snap3: '“We’re never alone anymore. Never.”',
+  snap3: '“We exceeded our connection targets.”',
   who3: '— Dot, Dot, Dot & Dot',
 }
 
@@ -251,16 +251,42 @@ export function drawTitle(ctx, tt) {
   }
 }
 
+// A caption at the bottom; long ones wrap onto more lines, stacking upward
+// (the last line stays at y)
+const CAPTION_MAX = 1400
+function wrapLines(ctx, text, max) {
+  const lines = []
+  let line = ''
+  for (const word of text.split(' ')) {
+    const tryLine = line ? line + ' ' + word : word
+    if (line && ctx.measureText(tryLine).width > max) { lines.push(line); line = word }
+    else line = tryLine
+  }
+  if (line) lines.push(line)
+  return lines
+}
 function caption(ctx, text, y, px, alpha, bg = '#f5f0e8') {
   if (alpha <= 0) return
   ctx.font = `${px}px Georgia, serif`
-  const w = ctx.measureText(text).width
+  // balanced: the narrowest width that still needs no more lines (no lonely last word)
+  let lines = wrapLines(ctx, text, CAPTION_MAX)
+  if (lines.length > 1) {
+    let lo = CAPTION_MAX / lines.length, hi = CAPTION_MAX
+    while (hi - lo > 8) {
+      const mid = (lo + hi) / 2
+      if (wrapLines(ctx, text, mid).length > lines.length) lo = mid; else hi = mid
+    }
+    lines = wrapLines(ctx, text, hi)
+  }
+  const w = Math.max(...lines.map(l => ctx.measureText(l).width))
+  const lh = px * 1.25
+  const top = y - (lines.length - 1) * lh
   ctx.globalAlpha = alpha
   ctx.fillStyle = bg
-  ctx.fillRect(960 - w / 2 - 32, y - px * 0.95, w + 64, px * 1.25 + 20)
+  ctx.fillRect(960 - w / 2 - 32, top - px * 0.95, w + 64, (lines.length - 1) * lh + px * 1.25 + 20)
   ctx.fillStyle = '#111'
   ctx.textAlign = 'center'
-  ctx.fillText(text, 960, y + px * 0.05)
+  lines.forEach((l, i) => ctx.fillText(l, 960, top + i * lh + px * 0.05))
   ctx.globalAlpha = 1
 }
 
