@@ -74,6 +74,22 @@ export const ALONE_LINES = [
 // The stayer, once everyone else has left the circle
 export const STAYER_LAST = 'Waiting for your group.'
 
+// The ending (after Round 3, everyone): your dot rolls in with a message
+// that quotes what you typed at the start. {name} and {wish} are filled in.
+export const REJECT_LABEL = 'A message from The Maze™'
+export const REJECT_TEXT =
+  'Hey {name}, you asked for “{wish}” in a friend, but you didn’t meet the ' +
+  'eligibility criteria for peer connection here at The Maze™.\n\n' +
+  'We’ve decided you’re not quite ready for a friend this time.\n\n' +
+  'Enter The Maze again to look for friends again. We sincerely hope you’ll find one.\n\n' +
+  'We look forward to your improved performance.'
+export const REJECT_BUTTON = 'Enter The Maze again'
+
+export function rejectText(name, wish) {
+  const w = String(wish || '').trim().replace(/[.!?…\s]+$/, '') || 'someone'
+  return REJECT_TEXT.replace('{name}', name || 'there').replace('{wish}', w)
+}
+
 // ── Seeded choices (the same phone always gets the same choices) ──────
 
 function hash(str) {

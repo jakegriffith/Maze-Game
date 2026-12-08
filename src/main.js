@@ -114,6 +114,7 @@ async function runMultiplayer() {
   const { light, LIGHT_START } = await import('./scenes/light.js')
   const { currentScene } = await import('./scenes/kit.js')
   const { alone } = await import('./scenes/alone.js')
+  const { rejected } = await import('./scenes/rejected.js')
   const W = await import('./whispers.js')
   const scene = (play, fallback) => {
     try { return play() } catch (err) { console.error(err); fallback(); return null }
@@ -222,10 +223,11 @@ async function runMultiplayer() {
     showScreen('entry')
   }
 
-  async function onNameSubmit(name) {
+  async function onNameSubmit(name, wish) {
     if (S.phase !== 'entry') return   // ignore double-taps
     S.phase = 'signing-in'
     S.name = name
+    S.wish = wish || ''
     try {
       if (!S.uid) S.uid = await signIn()
     } catch (err) {
@@ -398,7 +400,7 @@ async function runMultiplayer() {
 
   // Fires whenever anything in the room changes
   function onRoom(snap) {
-    if (['finished', 'left', 'entry', 'alone'].includes(S.phase)) return
+    if (['finished', 'left', 'entry', 'alone', 'rejected'].includes(S.phase)) return
     const room = snap.val()
     if (!room) return roomVanished()
     S.room = room
@@ -579,7 +581,7 @@ async function runMultiplayer() {
     setNotice(null)
     if (!S.battle) {
       scheduleDig()
-      if (S.stage === config.lastLinkRound) scheduleSecret()
+      // (Round 3's secret 'wrong group' messages are off: everyone gets the rejection instead)
     }
 
     // Start spot: corners/edges in finding rounds; your team's edge in the battle
@@ -1050,8 +1052,8 @@ async function runMultiplayer() {
     if (room && room.stage > S.stage) return goIntro(room.stage)
     // After Round 2: choose a colour together (before the group grows)
     if (S.stage === 2 && !room?.players?.[S.uid]?.colourReady && !room?.verdict) return goColour()
-    // After Round 3: talk about the question (no battle)
-    if (S.stage === config.lastLinkRound && !config.battleEnabled) return goQuestion()
+    // After Round 3: no talking; each phone is turned down (goQuestion kept, unused)
+    if (S.stage === config.lastLinkRound && !config.battleEnabled) return goRejected()
     S.phase = 'merge-wait'
     const waitPlain = () => {
       mountWaiting(screen('waiting'),
@@ -1178,6 +1180,22 @@ async function runMultiplayer() {
       if (W.whisperOpen()) return remindLater(10)
       W.showWhisper(W.SECRET_NOW, goAlone)
     }, seconds * 1000)
+  }
+
+  // The end: your dot rolls in with a message quoting what you wanted in a
+  // friend. Each phone at its own moment (seeded), a few seconds apart.
+  function goRejected() {
+    if (S.phase === 'rejected') return
+    clearWhispers()
+    stopLoop()
+    S.phase = 'rejected'
+    const text = W.rejectText(S.name, S.wish)
+    const again = () => goToEntry()
+    const delay = 2 + W.rand(S.uid, `reject|${S.roomId}`) * 6
+    scene(() => rejected({
+      colour: S.colour || config.ink, label: W.REJECT_LABEL, text,
+      button: W.REJECT_BUTTON, onButton: again, delay,
+    }), () => showMessage({ label: W.REJECT_LABEL, body: text, button: W.REJECT_BUTTON, onButton: again }))
   }
 
   // Read the secret: off to the middle of the room, to wait forever

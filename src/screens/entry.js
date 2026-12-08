@@ -8,6 +8,11 @@ const WELCOME_BODY  = 'The only way you’ll ever find friends.\nTry your best. 
 // The smaller line under the question
 const NAME_HINT = 'Someone will call out for you by this name.'
 
+// Asked right after the name (quoted back to them at the end)
+const FRIEND_QUESTION = 'What are you searching for in a friend?'
+const FRIEND_HINT = 'Be honest. It helps us find the right match.'
+const FRIEND_PLACEHOLDER = 'Someone who…'
+
 let welcomed = false
 
 export function mountEntry(container, onSubmit) {
@@ -47,7 +52,7 @@ export function mountEntry(container, onSubmit) {
       input.focus()
       return
     }
-    onSubmit(name)
+    mountWish(container, (wish) => onSubmit(name, wish))
   }
 
   btn.addEventListener('click', submit)
@@ -68,4 +73,39 @@ function mountWelcome(container, onContinue) {
   container.querySelector('.screen-label').textContent = WELCOME_TITLE
   container.querySelector('.welcome-body').textContent = WELCOME_BODY
   container.querySelector('#welcome-btn').addEventListener('click', onContinue, { once: true })
+}
+
+// Second step: what are you searching for in a friend? → onDone(wish)
+function mountWish(container, onDone) {
+  container.innerHTML = `
+    <div class="screen-inner">
+      <div>
+        <p class="screen-label"></p>
+        <p class="screen-note entry-hint"></p>
+      </div>
+      <input
+        id="entry-wish"
+        type="text"
+        autocomplete="off"
+        autocapitalize="sentences"
+        maxlength="120"
+      />
+      <button id="entry-btn">Continue</button>
+    </div>
+  `
+  container.querySelector('.screen-label').textContent = FRIEND_QUESTION
+  container.querySelector('.entry-hint').textContent = FRIEND_HINT
+  const input = container.querySelector('#entry-wish')
+  input.placeholder = FRIEND_PLACEHOLDER
+  let sent = false
+  function submit() {
+    const wish = input.value.trim()
+    if (!wish) { input.focus(); return }
+    if (sent) return
+    sent = true
+    onDone(wish)
+  }
+  container.querySelector('#entry-btn').addEventListener('click', submit)
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') submit() })
+  setTimeout(() => input.focus(), 80)
 }

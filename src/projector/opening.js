@@ -25,7 +25,7 @@ import { clamp, seg, io, inC, outBack, hump } from './util.js'
 
 const WORDS = {
   hi: 'Hi there! Right now, you’re just this little dot.',
-  maze: 'We’re going to put you in a maze. A fun one!',
+  maze: 'We’ve built the most efficient team building activity.',
   others: 'There are lots of other dots in here.',
   most: 'Most dots find friends!',
   some: 'Some don’t.',
