@@ -188,8 +188,30 @@ function setMode(mode) {
   if (mode === 'film') { V.filmT = 0; V.paused = false }
   if (mode === 'qr') V.qrSince = performance.now()
   card.style.display = mode === 'title' && !lightOpen() ? '' : 'none'
+  syncStart()
   reportState()
 }
+
+// Start the game (on the QR screen, under the code). Shown once this page is
+// connected, while the game hasn't started; a backstage Reset brings it back.
+// Late arrivals after Start are let in from backstage.
+const startEl = document.getElementById('start-game')
+const startBtn = startEl.querySelector('button')
+const startNote = startEl.querySelector('p')
+const START = { live: false, open: false, run: null }
+function syncStart() {
+  startEl.hidden = !(START.live && !START.open && V.mode === 'qr' && !lightOpen())
+}
+startBtn.addEventListener('click', async () => {
+  if (!START.run || startBtn.disabled) return
+  startBtn.disabled = true
+  startNote.textContent = ''
+  try { await START.run() } catch (err) {
+    console.error(err)
+    startNote.textContent = 'Couldn’t start. Try again.'
+  }
+  startBtn.disabled = false
+})
 
 // The film is run from the dashboard (backstage.html): it writes a command
 // to /lobby/projector/cmd and this page follows it, then reports what it's
@@ -248,6 +270,11 @@ async function watchLive() {
     // Everyone who has typed their name and isn't playing yet
     let waiting = null
     let people = null
+    // Start the game from here: once started, let in everyone who scanned
+    // before Start (backstage does the same; doing it twice is harmless)
+    const admin = await import('../admin.js')
+    let session = null
+    const sweep = () => { if (session?.open) admin.sweepGate(session, people) }
     const update = () => {
       const list = []
       if (waiting?.uid && waiting.name) list.push({ uid: waiting.uid, name: waiting.name })
@@ -258,7 +285,16 @@ async function watchLive() {
       lobby.setWaiting(list, performance.now())
     }
     onValue(ref(db, 'lobby/waiting'), (snap) => { waiting = snap.val(); update() })
-    onValue(ref(db, 'lobby/people'), (snap) => { people = snap.val(); update() })
+    onValue(ref(db, 'lobby/people'), (snap) => { people = snap.val(); update(); sweep() })
+
+    START.run = () => admin.startSession()
+    START.live = true
+    onValue(ref(db, 'lobby/session'), (snap) => {
+      session = snap.val()
+      START.open = !!session?.open
+      syncStart()
+      sweep()
+    })
 
     // Film commands from the dashboard (ignore the one already there on load)
     let lastCmd
@@ -302,6 +338,7 @@ async function watchLive() {
       if (!f?.open) V.sawClosed = true
       if (f?.open && !wasOpen) lightView.opened(performance.now(), V.sawClosed)
       card.style.display = V.mode === 'title' && !lightOpen() ? '' : 'none'
+      syncStart()
     })
   } catch (err) {
     console.error(err)

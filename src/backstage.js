@@ -366,7 +366,7 @@ function render() {
         <div class="step-head"><span class="step-name">Start the game</span>
           ${ses?.open ? '' : '<button class="big" data-act="start">Start</button>'}</div>
         <p class="status">${esc(startText)}</p>
-        <p class="explain">Wait until most people have scanned in, then press Start. Everyone waiting is paired up and Round 1 begins on their phones. Anyone who scans later waits under <i>Scanned in after Start</i> below until you let them in.</p>
+        <p class="explain">Wait until most people have scanned in, then press Start (here, or <i>Start the game</i> under the QR code on the projector laptop). Everyone waiting is paired up and Round 1 begins on their phones. Anyone who scans later waits under <i>Scanned in after Start</i> below until you let them in.</p>
       </li>
       <li class="${stepClass(4)}">
         <div class="step-head"><span class="step-name">The secret messages</span>

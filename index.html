@@ -49,6 +49,21 @@
     }
     #title-card button:active { background: #111; color: #f5f0e8; }
 
+    /* Start the game: on the QR screen, under "Scan with your phone." */
+    #start-game {
+      --u: min(1vw, 1.7778vh);
+      position: fixed; left: 50%; top: calc(50% + var(--u) * 17.2); transform: translate(-50%, -50%);
+      z-index: 2; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 0.5);
+    }
+    #start-game button {
+      min-width: calc(var(--u) * 11.5); height: calc(var(--u) * 3.2);
+      padding: 0 calc(var(--u) * 2); border: 1px solid #111; background: #f5f0e8; color: #111;
+      font: calc(var(--u) * 1.5) Georgia, serif; letter-spacing: 0.06em; cursor: pointer;
+    }
+    #start-game button:active { background: #111; color: #f5f0e8; }
+    #start-game button:disabled { opacity: 0.4; cursor: default; }
+    #start-game p { margin: 0; font: calc(var(--u) * 0.9) Georgia, serif; color: #6b655c; min-height: 1em; }
+
     #finale { position: fixed; inset: 0; z-index: 4; background: #f5f0e8; }
 
     /* Finale: one tile per game, sized in JS to fit */
@@ -76,6 +91,10 @@
     <h1 class="title"></h1>
     <p class="subtitle"></p>
     <button></button>
+  </div>
+  <div id="start-game" hidden>
+    <button>Start the game</button>
+    <p></p>
   </div>
   <div id="finale" style="display:none"></div>
   <script type="module" src="src/screens/display.js"></script>
