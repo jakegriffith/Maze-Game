@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Back into The Maze</title>
+  <link rel="stylesheet" href="demo.css" />
+  <style>
+    html, body { overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+    #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+    /* The message before you go back in (paper, like the game's messages) */
+    #message {
+      position: fixed; inset: 0; background: #f5f0e8; z-index: 10;
+      display: flex; flex-direction: column; justify-content: center; gap: 22px;
+      padding: 2rem 1.6rem 5rem; transition: opacity 1.6s ease;
+    }
+    #message .label { font-size: 0.95rem; color: #444; letter-spacing: 0.04em; text-align: center; }
+    #msgs { display: flex; flex-direction: column; gap: 14px; }
+    #message .msg { font-size: 1.25rem; line-height: 1.5; opacity: 0; transition: opacity 1.4s ease; }
+    #message .msg.on { opacity: 1; }
+    #message button { align-self: center; margin-top: 18px; opacity: 0; pointer-events: none; transition: opacity 1.2s ease; }
+    #message button.on { opacity: 1; pointer-events: auto; }
+    #message.gone { opacity: 0; pointer-events: none; }
+
+    /* Words during the walk */
+    #caption {
+      position: fixed; left: 24px; right: 24px; top: 14%; text-align: center; pointer-events: none;
+      font-size: 1.45rem; line-height: 1.35; opacity: 0; transition: opacity 1.4s ease; color: #111;
+    }
+    #caption.on { opacity: 1; }
+
+    #start { position: fixed; inset: 0; background: #f5f0e8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 32px; padding: 2rem; text-align: center; z-index: 20; }
+    .demo-bar { z-index: 30; }
+    .demo-bar a, .demo-bar button { color: #8a8378 !important; }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <p id="caption"></p>
+
+  <div id="message">
+    <p class="label">A message from The Maze™</p>
+    <div id="msgs"></div>
+    <button id="goin"></button>
+  </div>
+
+  <div id="start">
+    <p style="font-size: 2rem">Back into The Maze</p>
+    <p style="font-size: 1.1rem; color: #444; line-height: 1.5">The very end, on your phone: you're told you have to go back in, and you walk into a dark maze.</p>
+    <button id="begin">Begin</button>
+  </div>
+  <div class="demo-bar">
+    <a class="ghost btn" href="index.html">All demos</a>
+    <button class="ghost" id="replay">Replay</button>
+  </div>
+
+<script>
+// The very end (demo, not in the game yet). After the final rejection, The
+// Maze™ tells you you'll have to go back in. Then, first person: you stand in
+// front of the maze's outer wall, drawn in thin black lines on paper, with
+// one dark doorway. You walk in on your own. Inside there is no light but
+// what you carry: pale lines on black, fading a few steps ahead. You keep
+// walking, turning corners you didn't choose, while The Maze™ says
+// encouraging things. The light you carry gets smaller until there is
+// nothing left.
+//
+// All wording is in WORDS, all timings in T (seconds after "Go back in").
+
+// ── Words ─────────────────────────────────────────────────────────────
+
+const WORDS = {
+  message: [
+    'We’ve reviewed your results.',
+    'Unfortunately, you’ll need to go back into The Maze™.',
+    'Don’t worry. Most participants perform better the second time.',
+  ],
+  button: 'Go back in',
+  // [seconds after "Go back in", line]
+  walk: [
+    [1.5,  'Please proceed to the entrance.'],
+    [9,    'Welcome back.'],
+    [16,   'This time, you’ll be on your own.'],
+    [23,   'Your previous group has been reassigned.'],
+    [30,   'Try your best.'],
+    [36,   'Everyone else is.'],
+    [47,   'Thank you for choosing The Maze™.'],
+  ],
+  captionSeconds: 5,     // how long each line stays (the last one stays)
+}
+
+// ── Timings (seconds after "Go back in") ──────────────────────────────
+
+const T = {
+  standStill: 3.2,     // standing in front of the entrance
+  speed: 1.15,         // walking speed (blocks per second)
+  lightFrom: 8,        // inside: the light you carry starts to shrink…
+  lightTo: 44,         // …and is gone
+}
+
+// ── The maze (same generator as the game: recursive backtracker) ──────
+
+function makeRng(seed) {
+  let h = 0
+  for (let i = 0; i < seed.length; i++) h = Math.imul(31, h) + seed.charCodeAt(i) | 0
+  let s = h >>> 0
+  return () => {
+    s += 0x6d2b79f5
+    let t = Math.imul(s ^ (s >>> 15), 1 | s)
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+const N = 13                                   // cells across
+const DR = [-1, 0, 1, 0], DC = [0, 1, 0, -1], OPP = [2, 3, 0, 1]
+function generateMaze(seed) {
+  const rng = makeRng(seed)
+  const g = []
+  for (let r = 0; r < N; r++) { g[r] = []; for (let c = 0; c < N; c++) g[r][c] = { v: false, w: [true, true, true, true] } }
+  const stack = [[N - 1, (N - 1) >> 1]]
+  g[N - 1][(N - 1) >> 1].v = true
+  while (stack.length) {
+    const [r, c] = stack[stack.length - 1]
+    const dirs = [0, 1, 2, 3].filter(d => { const nr = r + DR[d], nc = c + DC[d]; return nr >= 0 && nr < N && nc >= 0 && nc < N && !g[nr][nc].v })
+    if (!dirs.length) { stack.pop(); continue }
+    const d = dirs[Math.floor(rng() * dirs.length)]
+    const nr = r + DR[d], nc = c + DC[d]
+    g[r][c].w[d] = false; g[nr][nc].w[OPP[d]] = false; g[nr][nc].v = true
+    stack.push([nr, nc])
+  }
+  return g
+}
+
+// Block map: (2N+1) × (2N+1) inside, plus open ground in front (below)
+const M = 2 * N + 1
+const OUT = 7                                  // rows of open ground in front of the maze
+const MAP_H = M + OUT
+const EC = (N - 1) >> 1                        // the entrance is in the middle of the front wall
+let map, route
+
+function build() {
+  const g = generateMaze('back-in-' + Math.floor(Math.random() * 1e6))
+  map = []
+  for (let y = 0; y < MAP_H; y++) map[y] = new Array(M).fill(y < M ? 1 : 0)
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    map[2 * r + 1][2 * c + 1] = 0
+    if (!g[r][c].w[1] && c < N - 1) map[2 * r + 1][2 * c + 2] = 0
+    if (!g[r][c].w[2] && r < N - 1) map[2 * r + 2][2 * c + 1] = 0
+  }
+  map[M - 1][2 * EC + 1] = 0                   // the doorway
+
+  // the walk: from the entrance cell to the cell furthest from it
+  const start = [N - 1, EC]
+  const prev = {}, dist = { [start]: 0 }
+  const q = [start]
+  let far = start
+  while (q.length) {
+    const [r, c] = q.shift()
+    if (dist[[r, c]] > dist[far]) far = [r, c]
+    for (let d = 0; d < 4; d++) {
+      if (g[r][c].w[d]) continue
+      const n = [r + DR[d], c + DC[d]]
+      if (n in dist) continue
+      dist[n] = dist[[r, c]] + 1; prev[n] = [r, c]; q.push(n)
+    }
+  }
+  const cells = []
+  for (let p = far; p; p = prev[p]) cells.unshift(p)
+  const x0 = 2 * EC + 1.5
+  route = [[x0, M + OUT - 2.5], [x0, M - 0.5]]
+  for (const [r, c] of cells) route.push([2 * c + 1.5, 2 * r + 1.5])
+  // lengths along the route
+  route.len = [0]
+  for (let i = 1; i < route.length; i++) route.len[i] = route.len[i - 1] + Math.hypot(route[i][0] - route[i - 1][0], route[i][1] - route[i - 1][1])
+}
+
+function along(s) {
+  const L = route.len
+  s = Math.max(0, Math.min(L[L.length - 1], s))
+  let i = 1
+  while (i < L.length - 1 && L[i] < s) i++
+  const k = (s - L[i - 1]) / (L[i] - L[i - 1] || 1)
+  return [route[i - 1][0] + (route[i][0] - route[i - 1][0]) * k, route[i - 1][1] + (route[i][1] - route[i - 1][1]) * k]
+}
+// a soft path: corners rounded off by averaging a little stretch of route
+function smooth(s, half = 0.55) {
+  let x = 0, y = 0, n = 0
+  for (let d = -half; d <= half + 1e-6; d += half / 4) { const [px, py] = along(s + d); x += px; y += py; n++ }
+  return [x / n, y / n]
+}
+
+const inside = (x, y) => y < M - 0.0001       // under the maze's roof
+
+// ── Drawing ───────────────────────────────────────────────────────────
+
+const cv = document.getElementById('stage')
+const ctx = cv.getContext('2d')
+let W = 0, H = 0, dpr = 1
+function size() {
+  dpr = Math.min(2, window.devicePixelRatio || 1)
+  W = window.innerWidth; H = window.innerHeight
+  cv.width = W * dpr; cv.height = H * dpr
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+}
+window.addEventListener('resize', size)
+size()
+
+const PAPER = [245, 240, 232], INK = [17, 17, 17], NIGHT = [6, 6, 8], PALE = [226, 220, 208]
+const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`
+const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
+const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1)
+const ease = (x) => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2
+
+const FOV = 1.15                               // radians across the screen
+const STEP = 2                                 // px per ray
+const MAXD = 40
+
+// One ray (DDA through the block map): distance, which wall face, light
+function cast(px, py, ang) {
+  const dx = Math.cos(ang), dy = Math.sin(ang)
+  let mx = Math.floor(px), my = Math.floor(py)
+  const ddx = Math.abs(1 / dx), ddy = Math.abs(1 / dy)
+  const sx = dx < 0 ? -1 : 1, sy = dy < 0 ? -1 : 1
+  let tx = (dx < 0 ? px - mx : mx + 1 - px) * ddx
+  let ty = (dy < 0 ? py - my : my + 1 - py) * ddy
+  let side = 0, d = 0, enter = inside(px, py) ? 0 : Infinity
+  while (d < MAXD) {
+    if (tx < ty) { d = tx; tx += ddx; mx += sx; side = 0 } else { d = ty; ty += ddy; my += sy; side = 1 }
+    if (enter === Infinity && my < M && my >= 0) enter = d     // passed under the roof (through the doorway)
+    if (my < 0 || mx < 0 || mx >= M || my >= MAP_H) return { d: MAXD, hit: false, enter }
+    if (map[my][mx]) {
+      // the wall's plane (so a long straight wall is one face, not many blocks)
+      const plane = side === 0 ? 'x' + (mx + (sx < 0 ? 1 : 0)) : 'y' + (my + (sy < 0 ? 1 : 0))
+      // which side of it we're looking at: under the roof, or the outside of the front wall
+      const fromY = side === 1 ? my - sy : my
+      return { d, hit: true, plane, lit: fromY < M, enter }
+    }
+  }
+  return { d: MAXD, hit: false, enter }
+}
+
+let t0 = null          // when "Go back in" was pressed (ms)
+let last = 0
+
+function draw(now) {
+  requestAnimationFrame(draw)
+  if (!route) return
+  const t = t0 === null ? 0 : (now - t0) / 1000
+
+  // where we are on the route
+  const w = Math.max(0, t - T.standStill), RAMP = 1.5     // ease into the first steps
+  const s = T.speed * (w < RAMP ? w * w / (2 * RAMP) : w - RAMP / 2)
+  const total = route.len[route.len.length - 1]
+  const walkS = Math.min(s, total - 0.6)
+  const [px, py] = smooth(walkS)
+  const [ax, ay] = smooth(walkS + 0.9)
+  const ang = Math.atan2(ay - py, ax - px)
+  const walking = t > T.standStill && s < total - 0.6
+  const bob = walking ? Math.sin(s * 2 * Math.PI / 0.85) * 2.2 : 0
+
+  // the light you carry: a few steps, shrinking, then gone
+  const shrink = ease(seg(t, T.lightFrom, T.lightTo))
+  const reach = 5.5 - 4.6 * shrink                   // how far the light falls (blocks)
+  const lamp = 1 - ease(seg(t, T.lightTo - 4, T.lightTo + 1))
+
+  const hz = H * 0.5 + bob                           // horizon
+  const proj = (W / 2) / Math.tan(FOV / 2) * 2.3      // wall height scale (tall walls: looming on a tall screen)
+
+  // outside: paper sky and ground with a faint horizon
+  ctx.fillStyle = rgb(PAPER)
+  ctx.fillRect(0, 0, W, H)
+
+  const cols = Math.ceil(W / STEP)
+  const hits = new Array(cols)
+  for (let i = 0; i < cols; i++) {
+    const a = ang + Math.atan((i * STEP + STEP / 2 - W / 2) / ((W / 2) / Math.tan(FOV / 2)))
+    const r = cast(px, py, a)
+    r.d *= Math.cos(a - ang)                         // no fish-eye
+    r.enter *= Math.cos(a - ang)
+    r.h = r.hit ? proj / Math.max(0.05, r.d) : 0
+    hits[i] = r
+  }
+
+  // the roof: wherever a ray is under it, the space between floor and roof is dark
+  for (let i = 0; i < cols; i++) {
+    const r = hits[i]
+    if (r.enter === Infinity) continue
+    const hr = r.enter <= 0.02 ? H * 2 : proj / r.enter   // the doorway's frame, seen from outside
+    ctx.fillStyle = rgb(NIGHT)
+    ctx.fillRect(i * STEP, hz - hr / 2, STEP + 0.5, hr)
+  }
+  // faint horizon on the paper outside
+  ctx.strokeStyle = rgb(INK, 0.16); ctx.lineWidth = 1
+  ctx.beginPath(); ctx.moveTo(0, hz); ctx.lineTo(W, hz); ctx.stroke()
+
+  // wall slices
+  const light = (r) => r.lit ? lamp * clamp(Math.exp(-r.d / reach) * 1.15, 0, 1) : 1
+  for (let i = 0; i < cols; i++) {
+    const r = hits[i]
+    if (!r.hit) continue
+    if (r.lit) {
+      const L = light(r)
+      ctx.fillStyle = rgb(mix(NIGHT, [40, 38, 36], L))
+    } else ctx.fillStyle = rgb(PAPER)
+    ctx.fillRect(i * STEP, hz - r.h / 2, STEP + 0.5, r.h)
+  }
+
+  // the lines: top and bottom edge of each face, and a vertical at each corner
+  ctx.lineWidth = 1.2
+  ctx.lineCap = 'round'
+  const lineColour = (r) => r.lit ? rgb(PALE, light(r)) : rgb(INK, 0.9)
+  for (let i = 0; i < cols; i++) {
+    const r = hits[i], p = hits[i - 1]
+    if (!r.hit) continue
+    const x = i * STEP + STEP / 2
+    ctx.strokeStyle = lineColour(r)
+    if (p && p.hit && p.plane === r.plane) {
+      const xp = x - STEP
+      ctx.beginPath()
+      ctx.moveTo(xp, hz - p.h / 2); ctx.lineTo(x, hz - r.h / 2)
+      ctx.moveTo(xp, hz + p.h / 2); ctx.lineTo(x, hz + r.h / 2)
+      ctx.stroke()
+    }
+    // a corner: the face changes here (draw the nearer one's edge)
+    if (!p || !p.hit || p.plane !== r.plane) {
+      const near = p && p.hit && p.d < r.d ? p : r
+      ctx.strokeStyle = lineColour(near)
+      ctx.beginPath()
+      ctx.moveTo(x - STEP / 2, hz - near.h / 2); ctx.lineTo(x - STEP / 2, hz + near.h / 2)
+      ctx.stroke()
+    }
+  }
+
+  // the caption follows the dark: ink on paper outside, pale once inside
+  const inK = inside(px, py) ? 1 : clamp(1 - (py - M) / 1.2, 0, 1)
+  caption.style.color = rgb(mix(INK, PALE, inK))
+  document.body.style.background = rgb(mix(PAPER, NIGHT, inK))
+  captionAt(t)
+}
+
+// ── Words ─────────────────────────────────────────────────────────────
+
+const caption = document.getElementById('caption')
+let shown = -1
+function captionAt(t) {
+  if (t0 === null) return
+  let k = -1
+  WORDS.walk.forEach(([at], i) => { if (t >= at) k = i })
+  const lastLine = k === WORDS.walk.length - 1
+  const on = k >= 0 && (lastLine || t < WORDS.walk[k][0] + WORDS.captionSeconds)
+  if (k !== shown) {
+    shown = k
+    caption.classList.remove('on')
+    setTimeout(() => { if (shown === k && k >= 0) { caption.textContent = WORDS.walk[k][1]; caption.classList.add('on') } }, 700)
+  } else if (!on) caption.classList.remove('on')
+}
+
+// ── The message, then the walk ────────────────────────────────────────
+
+const msgBox = document.getElementById('message')
+const msgs = document.getElementById('msgs')
+const goin = document.getElementById('goin')
+goin.textContent = WORDS.button
+let timers = []
+
+function showMessage() {
+  timers.forEach(clearTimeout); timers = []
+  t0 = null; shown = -1
+  caption.classList.remove('on')
+  build()
+  msgBox.classList.remove('gone')
+  goin.classList.remove('on')
+  msgs.innerHTML = ''
+  WORDS.message.forEach((text, i) => {
+    const p = document.createElement('p')
+    p.className = 'msg'
+    p.textContent = text
+    msgs.appendChild(p)
+    timers.push(setTimeout(() => p.classList.add('on'), 600 + i * 1800))
+  })
+  timers.push(setTimeout(() => goin.classList.add('on'), 600 + WORDS.message.length * 1800 + 400))
+}
+
+goin.addEventListener('click', () => {
+  goin.classList.remove('on')
+  msgBox.classList.add('gone')
+  t0 = performance.now() + 900            // the paper clears, then we're standing there
+  try { navigator.vibrate?.(40) } catch {}
+})
+
+document.getElementById('begin').addEventListener('click', () => {
+  document.getElementById('start').style.display = 'none'
+  showMessage()
+})
+document.getElementById('replay').addEventListener('click', () => {
+  document.getElementById('start').style.display = 'none'
+  showMessage()
+})
+
+build()
+requestAnimationFrame(draw)
+</script>
+</body>
+</html>
