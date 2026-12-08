@@ -74,6 +74,25 @@ export const ALONE_LINES = [
 // The stayer, once everyone else has left the circle
 export const STAYER_LAST = 'Waiting for your group.'
 
+// After Round 1 (everyone, whatever their time): a concerned check-in.
+// {time} is how long this phone took to find its partner, in words.
+export const CHECKIN_TEXT =
+  'Hey, you took {time} to find your friend.\n\n' +
+  'Just checking in to make sure you’re okay?\n\n' +
+  'It took you so long it didn’t feel like you’re really looking for them.\n\n' +
+  'Let’s see if we can increase that effort next time!!!'
+export const CHECKIN_BUTTON = 'Continue'
+
+export function timeInWords(seconds) {
+  const t = Math.max(1, Math.round(seconds))
+  const m = Math.floor(t / 60), s = t % 60
+  const mins = m === 1 ? '1 minute' : `${m} minutes`
+  const secs = s === 1 ? '1 second' : `${s} seconds`
+  if (!m) return secs
+  return s ? `${mins} and ${secs}` : mins
+}
+export const checkinText = (seconds) => CHECKIN_TEXT.replace('{time}', timeInWords(seconds))
+
 // The ending (after Round 3, everyone): your dot rolls in with a message
 // that quotes what you typed at the start. {name} and {wish} are filled in.
 export const REJECT_LABEL = 'A message from The Maze™'

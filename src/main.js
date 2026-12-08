@@ -592,6 +592,7 @@ async function runMultiplayer() {
     game.start(mp.seedFor(S.roomId, S.stage), grid)
     game.setAccelerate(S.battle || config.accelerateAllRounds)
     S.trail = S.stage === 1 && !S.battle ? { start: performance.now(), pts: {} } : null
+    S.roundStart = performance.now()   // for the after-Round-1 check-in
     startRecording(me, grid)
     if (debug) window.__maze = game
 
@@ -973,6 +974,7 @@ async function runMultiplayer() {
 
     S.phase = 'found'
     if (k === 1) mp.advanceStage(S.roomId, 1).catch(console.error)
+    S.r1Seconds = k === 1 && S.roundStart ? (performance.now() - S.roundStart) / 1000 : null
 
     // Round 1: the moment you meet, then their name
     if (k === 1 && game && !S.battle && playMeeting()) {
@@ -998,9 +1000,21 @@ async function runMultiplayer() {
                        'You found each other.',
       body,
       button: 'Continue',
-      onButton: afterFound,
+      onButton: k === 1 ? goCheckin : afterFound,
     })
     maybeLead(S.room, mp.presentPlayers(S.room))
+  }
+
+  // After Round 1: "you took X to find your friend… are you okay?" (everyone)
+  function goCheckin() {
+    if (S.phase !== 'found' || S.r1Seconds == null) return afterFound()
+    const text = W.checkinText(S.r1Seconds)
+    S.r1Seconds = null
+    const next = () => { if (S.phase === 'found') afterFound() }
+    scene(() => rejected({
+      colour: config.ink, label: W.REJECT_LABEL, text,
+      button: W.CHECKIN_BUTTON, onButton: next, delay: 0.8,
+    }), () => showMessage({ label: W.REJECT_LABEL, body: text, button: W.CHECKIN_BUTTON, onButton: next }))
   }
 
   // The two dots meet: starts from what the phone showed at the touch
@@ -1014,7 +1028,7 @@ async function runMultiplayer() {
       const them = p.stage === S.stage && typeof p.x === 'number' ? [p.x, p.y] : [mx + config.ballSize * 2, my]
       const rect = mazeCanvas.getBoundingClientRect()
       const view = { ox: rect.left, oy: rect.top, cell: rect.width / game.grid }
-      meeting({ maze: game.maze, view, me: [mx, my], them, partner: p.name, myName: S.name, onContinue: afterFound })
+      meeting({ maze: game.maze, view, me: [mx, my], them, partner: p.name, myName: S.name, onContinue: goCheckin })
       return true
     } catch (err) {
       console.error(err)
