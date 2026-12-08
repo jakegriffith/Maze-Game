@@ -323,7 +323,11 @@ async function runMultiplayer() {
       enterRoom(p.room)
     } else if (p.let && !alone) {
       dropPerson()
-      findPartner()
+      // a little random pause, so a whole room let in at once doesn't all
+      // reach for the pairing slot in the same instant
+      const gen = S.gen
+      S.phase = 'lobby-soon'
+      setTimeout(() => { if (S.gen === gen && S.phase === 'lobby-soon') findPartner() }, Math.random() * 1500)
     }
   }
 
@@ -334,7 +338,8 @@ async function runMultiplayer() {
 
   // ── Round 1 pairing ────────────────────────────────────────────────
 
-  async function findPartner() {
+  async function findPartner(attempt = 0) {
+    if (typeof attempt !== 'number') attempt = 0   // called from a button (gets the click event)
     dropPerson()
     leaveCurrentRoom()
     S.phase = 'lobby'
@@ -358,7 +363,13 @@ async function runMultiplayer() {
       if (S.lobby !== lobby) return
       console.error(err)
       S.lobby = null
-      showMessage({ label: 'Could not connect.', button: 'Try again', onButton: findPartner })
+      // Busy moment (everyone pairing at once): try again by itself a few times
+      if (attempt < 6) {
+        const gen = S.gen
+        setTimeout(() => { if (S.gen === gen && S.phase === 'lobby') findPartner(attempt + 1) }, 300 + Math.random() * 1200)
+        return
+      }
+      showMessage({ label: 'Could not connect.', button: 'Try again', onButton: () => findPartner() })
       return
     }
 
@@ -387,6 +398,7 @@ async function runMultiplayer() {
   }
 
   function leaveCurrentRoom() {
+    clearGrace()
     stopLoop()
     S.mergeTimers.forEach(clearTimeout)
     S.mergeTimers = []
@@ -434,7 +446,8 @@ async function runMultiplayer() {
     // Talking in the circle: people who left fade out; the stayer stays
     if (S.phase === 'question' || S.phase === 'question-wait') return updateCircle(room, players)
 
-    if (ids.length < 2) return everyoneLeft()
+    if (ids.length < 2) return partnerMissing(room)
+    clearGrace()
     S.otherNames = ids.filter(id => id !== S.uid).map(id => players[id].name)
 
     // Backstage ended the battle with the current standings
@@ -1392,6 +1405,34 @@ async function runMultiplayer() {
     S.phase = 'left'
     showMessage({ label, button: 'Find someone new', onButton: findPartner })
     joinPerson(true)   // listed as "alone" so backstage can move me into a group
+  }
+
+  // Fewer than 2 here. Left on purpose (record removed) → at once. Phone
+  // dropped (record marked gone: screen locked, wifi blip) → give them
+  // config.reconnectGraceSeconds to come back before giving up.
+  function partnerMissing(room) {
+    const missing = Object.entries(room.players || {})
+      .filter(([id, p]) => id !== S.uid && p && p.name && p.gone)
+    if (!missing.length) { clearGrace(); return everyoneLeft() }
+    if (S.graceTimer) return
+    const roomId = S.roomId
+    const name = missing[0][1].name
+    S.graceNotice = `Waiting for ${name} to reconnect…`
+    if (S.phase === 'playing') setNotice(S.graceNotice, config.reconnectGraceSeconds)
+    S.graceTimer = setTimeout(() => {
+      S.graceTimer = null
+      S.graceNotice = null
+      if (S.roomId !== roomId || ['finished', 'left', 'entry', 'gate', 'alone', 'rejected'].includes(S.phase)) return
+      if (Object.keys(mp.presentPlayers(S.room)).length < 2) everyoneLeft()
+    }, config.reconnectGraceSeconds * 1000)
+  }
+
+  function clearGrace() {
+    if (!S.graceTimer) return
+    clearTimeout(S.graceTimer)
+    S.graceTimer = null
+    if (S.notice && S.notice === S.graceNotice) setNotice(null)
+    S.graceNotice = null
   }
 
   // The whole room disappeared: a Reset, or everyone else is gone

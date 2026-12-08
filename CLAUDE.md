@@ -156,7 +156,7 @@ Battle collisions: the lower uid of a touching red/blue pair judges (own live po
 - Ball must never tunnel through walls at any frame rate (sub-step physics)
 - Visible radius slider = fog-of-war, default unlimited
 - Firebase is lazily imported so the solo path never loads it
-- `onDisconnect` marks only that player `gone`; group continues.
+- `onDisconnect` marks only that player `gone`; group continues. A pair partner marked `gone` (connection drop) gets `reconnectGraceSeconds` (25) before the other phone gives up (main.js partnerMissing; "Waiting for X to reconnect…" above the pad); a removed record (left on purpose) ends it at once. Pairing retries joinLobby up to 6× with jitter, and let-in phones wait 0–1.5 s before pairing (class test Dec 7: whole room hitting /lobby/waiting at once → "Could not connect.").
 - Wake lock: `src/wakelock.js` keepScreenOn() (first tap, re-request on visibilitychange), used by solo and multiplayer.
 - Wording constants: NAME_HINT (entry.js), KEEP_OPEN (waiting.js, all waiting screens), ENDING_* (battle.js: Everyone is X / Mostly X / Half Red, half Blue / You started on X).
 - Game loop guards trail + recording in try/catch so they can't stop play; finale draw falls back to the QR screen on error.
