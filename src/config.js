@@ -1,7 +1,7 @@
 export const config = {
   // Must match version.txt (both bumped on every push). The dashboard compares
   // them to tell you when it's running an old copy and needs a hard reload.
-  version: '2026-12-12.1',
+  version: '2026-12-12.2',
 
   // Maze
   gridSize: 12,        // cells per side in solo mode (multiplayer: see mazeSizes)
@@ -75,6 +75,7 @@ export const config = {
   battleRound: 4,        // the battle
   maxGroup: 4,           // groups grow by a pair, up to this size
   reconnectGraceSeconds: 25,  // a partner whose phone dropped (screen locked, wifi blip) has this long to come back
+  pairSpreadSeconds: 5,  // when people are let in, they reach for a partner spread over this long (a full room at once is too much)
   mergeWaitSeconds: 60,  // how long to wait for another group / team before carrying on
 
   // Battle collisions, decided in this order:

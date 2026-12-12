@@ -107,13 +107,20 @@ export const REJECT_TEXT =
   'Hey {name}, you asked for “{wish}” in a friend, but you didn’t meet the ' +
   'eligibility criteria for peer connection here at The Maze™.\n\n' +
   'We’ve decided you’re not quite ready for a friend this time.\n\n' +
-  'Enter The Maze again to look for friends again. We sincerely hope you’ll find one.\n\n' +
+  'Please stay where you are while we process your results.\n\n' +
   'We look forward to your improved performance.'
-export const REJECT_BUTTON = 'Enter The Maze again'
+// Under it, changing now and then, until backstage moves everyone on
+export const RESULTS_LINES = [
+  'Processing your results…',
+  'Thank you for your patience.',
+  'Your results are important to us.',
+  'Please remain where you are.',
+  'Someone will be with you shortly.',
+]
 
 export function rejectText(name, wish) {
   const w = String(wish || '').trim().replace(/[.!?…\s]+$/, '') || 'someone'
-  return REJECT_TEXT.replace('{name}', name || 'there').replace('{wish}', w)
+  return REJECT_TEXT.replace('{name}', () => name || 'there').replace('{wish}', () => w)
 }
 
 // ── Seeded choices (the same phone always gets the same choices) ──────
@@ -134,7 +141,7 @@ export function digFor(uid, round, name, chance) {
   if (rand(uid, `dig${round}`) >= chance) return null
   const list = round === 1 ? DIGS_ROUND1 : DIGS_ROUND2
   const line = list[Math.floor(rand(uid, `dig${round}-pick`) * list.length)]
-  return line.replace('{name}', name || 'them')
+  return line.replace('{name}', () => name || 'them')
 }
 
 // The one person in the group who never gets the secret (every phone agrees)

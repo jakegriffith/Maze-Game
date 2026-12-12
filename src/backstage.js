@@ -41,7 +41,7 @@ async function start() {
   onValue(ref(db, '.info/serverTimeOffset'), (snap) => { S.offset = snap.val() || 0 })
   // Each part of /lobby separately, leaving out the finale recordings
   // (only their count is needed here)
-  for (const part of ['session', 'people', 'waiting', 'groups', 'battles', 'rooms', 'projector']) {
+  for (const part of ['session', 'people', 'waiting', 'groups', 'battles', 'rooms', 'projector', 'finished']) {
     onValue(ref(db, `lobby/${part}`), (snap) => {
       S.lobby[part] = snap.val()
       if (part === 'rooms') watchRooms(Object.keys(S.lobby.rooms || {}))
@@ -194,7 +194,7 @@ function selection() {
     canMerge:  persons.length === 0 && rooms.length === 2 && rooms.every(pair) &&
                presentCount(rooms[0].room) + presentCount(rooms[1].room) <= config.maxGroup,
     canBattle: persons.length === 0 && rooms.length === 2 && rooms.every(team),
-    canMove:   persons.length === 1 && persons[0].alone && rooms.length === 1 &&
+    canMove:   persons.length === 1 && rooms.length === 1 &&
                notBattle(rooms[0]) && presentCount(rooms[0].room) < config.maxGroup,
   }
 }
@@ -235,15 +235,14 @@ function render() {
   const wayBackText = !fin?.open
     ? (fin?.roomId ? 'Closed (the projector shows the QR code).' : 'Not yet.')
     : `Happening now: ${S.bigMaze.in} on their way, ${S.bigMaze.out} reached the light.`
-  // The secret messages: who has read theirs and gone to the middle
-  let inR3 = 0, gone = 0
+  // Where everyone is: finished (on the results screen), playing, or waiting
+  const finished = S.lobby.finished || {}
+  const count = { finished: Object.keys(finished).length, playing: 0, waiting: 0 }
   for (const [, room] of liveRooms()) {
-    if ((room.stage || 0) < config.lastLinkRound) continue
-    for (const p of Object.values(presentPlayers(room))) { inR3++; if (p.left) gone++ }
+    for (const uid of Object.keys(presentPlayers(room))) if (!finished[uid]) count.playing++
   }
-  const secretText = inR3 === 0 ? 'No group has reached Round 3 yet.'
-    : `${gone} of ${inR3} people in Round 3 or the circle have gone to the middle of the room.` +
-      (ses?.whisperNow ? ' (Sent to everyone.)' : '')
+  count.waiting = ppl.gate.length + ppl.holding.length + ppl.alone.length + (w ? 1 : 0)
+  const everyoneDone = !!ses?.open && count.finished > 0 && count.playing === 0 && count.waiting === 0
   const waitingToStart = ppl.gate.length + ppl.holding.length
   const startText = ses?.open
     ? `Started at ${ses.startedAt ? timeOfDay(ses.startedAt) : '…'}.`
@@ -260,7 +259,7 @@ function render() {
     proj.mode === 'qr'    ? 'The projector shows the QR code.' :
                             'The projector shows the way back to the light.'
   // Which step is next (highlighted)
-  const step = ses?.whisperNow ? 5 : inR3 > 0 ? 4 : ses?.open ? 3 : (projAlive && proj.mode === 'qr') ? 3 : 2
+  const step = ses?.open && count.finished > 0 ? 4 : ses?.open ? 3 : (projAlive && proj.mode === 'qr') ? 3 : 2
   const stepClass = (n) => (n === step ? 'now' : n < step ? 'done' : '')
   const finaleText = `Finale: ${S.finale.done} game${S.finale.done === 1 ? '' : 's'} recorded` +
     (S.finale.games > S.finale.done ? `, ${S.finale.games - S.finale.done} still playing` : '') +
@@ -312,15 +311,18 @@ function render() {
       status =
         room.ended === 'peace'           ? 'Ended (no other team came)' :
         room.found?.[room.stage] && room.stage === 2 && ids.some(u => !present[u].colourReady)
-                                         ? `Choosing a color (${ids.filter(u => present[u].colourReady).length}/${ids.length} ready)` :
+                                         ? `Choosing a color (${ids.filter(u => present[u].pick || present[u].colourReady).length}/${ids.length} picked)` :
+        room.stage === config.lastLinkRound && !config.battleEnabled && ids.length && ids.every(u => finished[u])
+                                         ? 'Finished' :
         room.found?.[room.stage] && room.stage === config.lastLinkRound && !config.battleEnabled
-                                         ? `Talking (${ids.filter(u => present[u].discussed).length}/${ids.length} done)` :
+                                         ? `Found each other (${ids.filter(u => finished[u]).length}/${ids.length} on their results)` :
         room.found?.[room.stage]         ? (S.lobby.groups?.[id] ? 'Found · waiting to merge' :
                                             S.lobby.battles?.[id] ? 'Found · waiting for a team' : 'Found') :
         ready < ids.length               ? `Getting ready (${ready}/${ids.length})` :
                                            'Playing'
     }
-    const finished = room.winner || room.ended || (!battle && room.found?.[room.stage])
+    const over = room.winner || room.ended || (!battle && room.found?.[room.stage])
+    const choosing = !battle && room.stage === 2 && room.found?.[2] && !room.verdict && Object.values(present).some(p => !p.colourReady)
     const since = room.stageAt || room.createdAt
 
     return `<tr>
@@ -329,7 +331,7 @@ function render() {
       <td>${round}</td>
       <td>${status}</td>
       <td class="num">${since ? clock(Date.now() - since) : ''}</td>
-      <td>${finished ? '' : `<button data-act="end" data-id="${esc(id)}" title="For a group that's stuck: counts them as having found each other">End this round</button>`}</td>
+      <td>${choosing ? `<button data-act="colour" data-id="${esc(id)}" title="For a pair that's stuck: picks for whoever hasn't">Choose for them</button>` : over ? '' : `<button data-act="end" data-id="${esc(id)}" title="For a group that's stuck: counts them as having found each other">End this round</button>`}</td>
     </tr>`
   }).join('')
 
@@ -369,14 +371,10 @@ function render() {
         <p class="explain">Wait until most people have scanned in, then press Start (here, or <i>Start the game</i> under the QR code on the projector laptop). Everyone waiting is paired up and Round 1 begins on their phones. Anyone who scans later waits under <i>Scanned in after Start</i> below until you let them in.</p>
       </li>
       <li class="${stepClass(4)}">
-        <div class="step-head"><span class="step-name">The secret messages</span>
-          ${ses?.whisperNow ? '' : '<button class="big" data-act="secrets">Send everyone’s secret message now</button>'}</div>
-        <p class="status">${esc(secretText)}</p>
-        <p class="explain">This happens by itself. From about 20 seconds into the 4-person maze, each phone gets its own private message at its own moment, spread over about 2½ minutes: they were sorted into the wrong group, and should casually leave the conversation and wait in the middle of the room. One person in each group never gets it (they're told they fit in perfectly). Press the button only if it's taking too long: everyone still waiting gets theirs within a few seconds.</p>
-      </li>
-      <li class="${stepClass(5)}">
-        <div class="step-head"><span class="step-name">The end</span></div>
-        <p class="explain">Nothing to press. People wait in the middle of the room; their phones keep saying their new group is almost here. It never comes. The one left in each circle sees “Waiting for your group.” For the next audience, press Reset session.</p>
+        <div class="step-head"><span class="step-name">Is everyone finished?</span></div>
+        <p class="counts"><b>${count.finished}</b> finished <span>·</span> <b>${count.playing}</b> still playing <span>·</span> <b>${count.waiting}</b> waiting</p>
+        <p class="status">${everyoneDone ? 'Everyone is finished.' : !ses?.open ? 'The game hasn’t started.' : count.finished ? 'Some people are still going.' : 'No one has finished yet.'}</p>
+        <p class="explain">After Round 3 each person is turned down by The Maze™ and stays on their results; there's no way back in from there. <i>Waiting</i> means they aren't in a group: look in the Lobby below and pair them, or put them in a group. If a group is stuck, use the button on its row under Rooms. For the next audience, press Reset session.</p>
       </li>
       ${!config.battleEnabled ? '' : `<li><div class="step-head"><span class="step-name">Finale</span>${ses?.showFinale
         ? '<button class="big" data-act="hidefinale">Hide finale</button>'
@@ -390,7 +388,7 @@ function render() {
       ${config.battleEnabled ? `<button data-act="battle" ${sel.canBattle ? '' : 'disabled'}>Battle now</button>` : ''}
       <button data-act="move"   ${sel.canMove ? '' : 'disabled'}>Put them in this group</button>
       <span class="hint">${picked.length ? `Ticked: ${esc(picked.join(', '))}` :
-        'Tick boxes in the lists below first. Two people → pair them. Two pairs → join them into a group of four. Someone whose partner left + a group → put them in it.'}</span>
+        'Tick boxes in the lists below first. Two people → pair them. Two pairs → join them into a group of four. One person + a group → put them in it.'}</span>
     </div>
     <p class="note">${esc(S.note)}</p>
 
@@ -401,7 +399,7 @@ function render() {
         <div class="list">${list(ppl.holding, p => personRow(p, `<button data-act="letin" data-uid="${esc(p.uid)}">Let in</button>`))}</div>
         ${ppl.holding.length ? '<p style="margin-top:8px"><button data-act="letall">Let everyone in</button></p>' : ''}
         ${ses?.open ? '' : `<h3>At the gate (waiting for Start)</h3><div class="list">${list(ppl.gate, p => personRow(p))}</div>`}
-        <h3>Let in, waiting for a partner</h3>
+        <h3>Let in, waiting for a partner (the odd one out stays here)</h3>
         <div class="list">${w ? `<div class="row"><label>${box(`w:${w.uid}`)}${esc(w.name)}</label></div>` : '<span class="empty">No one.</span>'}</div>
         <h3>Alone (their partner or group left)</h3>
         <div class="list">${list(ppl.alone, p => personRow(p))}</div>
@@ -454,7 +452,7 @@ async function onClick(e) {
 
   switch (act) {
     case 'start':  return run('Start', admin.startSession)
-    case 'secrets':    return run('Send secret messages now', admin.sendSecretsNow)
+    case 'colour':     return run('Choose a color for them', () => admin.chooseColour(id))
     case 'openfinal':  return run('Send everyone into the night', admin.openFinal)
     case 'closefinal': return run('Put the QR code back', admin.closeFinal)
     case 'home':       return run('Everyone rises as stars', () => admin.bringHome(true))

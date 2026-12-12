@@ -58,12 +58,6 @@ export async function openFinal() {
   })
 }
 
-// The secret messages: every phone still waiting for its own moment gets
-// it within a few seconds (one person per group is still left out)
-export function sendSecretsNow() {
-  return set(ref(db, 'lobby/session/whisperNow'), serverTimestamp())
-}
-
 export function closeFinal() {
   return update(ref(db, 'lobby/session/final'), { open: false })
 }
@@ -84,6 +78,8 @@ export async function resetSession(roomIds) {
     'lobby/people': null,
     'lobby/rooms': null,
     'lobby/finale': null,
+    'lobby/finished': null,
+    'lobby/moves': null,
     'lobby/session': { open: false, epoch: Date.now() },
   }
   for (const id of roomIds) changes[`rooms/${id}`] = null
@@ -136,11 +132,20 @@ export async function pairNow(a, b) {
   }
 }
 
-// Put someone who's alone into an existing pair or group
+// Put someone who isn't in a room into an existing pair or group: alone, a
+// late arrival, or the odd one out still waiting for a partner
 export async function moveInto(person, roomId) {
   const room = (await get(roomRef(roomId))).val()
   if (!room) throw new Error('That room has gone.')
-  if (!(await get(personRef(person.uid))).exists()) throw new Error(`${person.name} has gone.`)
+  if (person.kind === 'waiting') {
+    // take them out of the partner slot (unless someone just claimed them)
+    let ok = false
+    await runTransaction(ref(db, 'lobby/waiting'), (cur) => {
+      ok = !!cur && cur.uid === person.uid
+      return ok ? null : cur
+    })
+    if (!ok) throw new Error(`${person.name} was just paired.`)
+  } else if (!(await get(personRef(person.uid))).exists()) throw new Error(`${person.name} has gone.`)
 
   const slots = Object.values(room.players || {}).map(p => p.slot ?? 0)
   const slot = slots.length ? Math.max(...slots) + 1 : 0
@@ -153,7 +158,22 @@ export async function moveInto(person, roomId) {
   for (const q of ['groups', 'battles']) {
     await runTransaction(ref(db, `lobby/${q}/${roomId}`), (e) => (e ? { ...e, size } : undefined))
   }
-  await update(personRef(person.uid), { room: roomId })
+  if (person.kind === 'waiting') await set(ref(db, `lobby/moves/${person.uid}`), roomId)
+  else await update(personRef(person.uid), { room: roomId })
+}
+
+// A pair stuck choosing a colour: pick for whoever hasn't, and decide.
+// (Phones follow the verdict straight away, whatever they were reading.)
+export async function chooseColour(roomId) {
+  const room = (await get(roomRef(roomId))).val()
+  if (!room) throw new Error('That room has gone.')
+  if (room.verdict) return
+  // whoever did pick wins; if nobody did, they're given one
+  const winner = Object.entries(presentPlayers(room)).find(([, p]) => p.pick)
+  const verdict = winner
+    ? { colour: winner[1].pick, kind: 'win', winner: winner[0] }
+    : { colour: config.pairColours[Math.floor(Math.random() * config.pairColours.length)], kind: 'taken', winner: null }
+  await runTransaction(ref(db, `rooms/${roomId}/verdict`), (cur) => cur || verdict)
 }
 
 // ── Groups and battles ────────────────────────────────────────────────

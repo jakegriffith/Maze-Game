@@ -29,6 +29,8 @@ import { config, gridFor } from './config.js'
 //
 // /lobby/session            { open, startedAt, epoch } — backstage start gate
 // /lobby/people/{uid}       people not in a room yet: { name, since, alone?, let?, room? }
+// /lobby/finished/{uid}     people who have reached the results: { name, at }
+// /lobby/moves/{uid}        backstage moved someone waiting for a partner: roomId
 // /lobby/rooms/{roomId}     index of rooms (createdAt), so backstage can list them
 //                           (the rules let anyone read one room, not the whole list)
 //
@@ -409,6 +411,24 @@ export async function leavePeople(uid) {
 // Calls onUpdate(person or null) whenever backstage changes my entry.
 export function watchPerson(uid, onUpdate) {
   return onValue(personRef(uid), (snap) => onUpdate(snap.val()))
+}
+
+// Finished (got to the results at the end): kept for the whole session, so
+// backstage can count them even after a phone is put away. Reset clears it.
+export function writeFinished(uid, name) {
+  return set(ref(db, `lobby/finished/${uid}`), { name, at: serverTimestamp() })
+}
+export function clearFinished(uid) {
+  return remove(ref(db, `lobby/finished/${uid}`))
+}
+
+// Backstage put me in a group while I was waiting for a partner:
+// /lobby/moves/{uid} = the room to go to
+export function watchMove(uid, onMove) {
+  return onValue(ref(db, `lobby/moves/${uid}`), (snap) => { if (snap.val()) onMove(snap.val()) })
+}
+export function clearMove(uid) {
+  return remove(ref(db, `lobby/moves/${uid}`))
 }
 
 export async function readSession() {
