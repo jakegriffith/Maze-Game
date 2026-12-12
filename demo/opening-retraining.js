@@ -34,8 +34,7 @@ const WORDS = {
   threat: 'Otherwise, we’ll have to let you go.',
   product: 'The Maze',
   mark: '™',
-  tagline: 'Find your friends. Keep your job.',
-  fine: 'Attendance is mandatory.',
+  tagline: 'Participation is mandatory.',
   poster: 'SMILE',
   exit: 'EXIT',
 }
@@ -76,7 +75,6 @@ const B = {
   toLogo:     [25.2, 26.4],   // the circle shrinks into the logo
   title:      [26, 26.7],
   tagline:    [26.7, 27.3],
-  fine:       [27.3, 27.8],
   fadeOut:    [28.3, 29],
 }
 export const FILM_END = 29
@@ -760,7 +758,6 @@ function card(t) {
   ctx.restore()
   ctx.textAlign = 'center'; ctx.fillStyle = css(INK)
   ctx.globalAlpha = io(sg(t, 'tagline')) * fade; ctx.font = 'italic 56px Georgia, serif'; ctx.fillText(WORDS.tagline, 960, 660)
-  ctx.globalAlpha = io(sg(t, 'fine')) * fade; ctx.fillStyle = '#6b655c'; ctx.font = '28px Georgia, serif'; ctx.fillText(WORDS.fine, 960, 1010)
   ctx.globalAlpha = 1
 }
 
