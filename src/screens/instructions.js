@@ -2,11 +2,9 @@
 // name), about to be put in the maze. onReady() when the player taps the button.
 
 const INTRO_TEXT = (name) =>
-  `Hey ${name}, right now you’re just this little dot. ` +
-  `We’re about to pick you up and put you in this big maze. ` +
-  `There are other people in the maze, so you don’t need to be afraid. ` +
-  `But you won’t be able to see them for a little bit. ` +
-  `Just roll around and see if you can find a friend.`
+  `Time to find a friend, ${name}! ` +
+  `You won’t see any other participants at first. ` +
+  `Roll around until you bump into one.`
 const INTRO_BUTTON = 'Let’s find a friend'
 
 export function mountInstructions(container, name, onReady) {

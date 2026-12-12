@@ -3,7 +3,7 @@
 // onReady() when the player taps Ready.
 
 // Shown under "You found Sam." after Round 2: go and sit with them
-export const FIND_PARTNER = (name) => `Now go and find ${name} in the room. Sit next to them.`
+export const FIND_PARTNER = (name) => `Please locate ${name} in the room and sit next to them.`
 
 export function mountRound2(container, partnerName, onReady) {
   container.innerHTML = `
@@ -11,13 +11,14 @@ export function mountRound2(container, partnerName, onReady) {
       <p class="screen-body">Round 2</p>
       <p class="screen-label screen-name"></p>
       <p class="screen-body">
-        You still can't see them,<br>
-        but this time you may call out to each other.<br>
-        Don't look at each other's screens.
+        <span class="moved"></span> has been moved.<br>
+        This time, calling out is permitted.<br>
+        Please don’t look at each other’s screens.
       </p>
       <button>Ready</button>
     </div>
   `
-  container.querySelector('.screen-name').textContent = `Find ${partnerName} again in a new maze.`
+  container.querySelector('.screen-name').textContent = `Find ${partnerName} again.`
+  container.querySelector('.moved').textContent = partnerName
   container.querySelector('button').addEventListener('click', onReady, { once: true })
 }

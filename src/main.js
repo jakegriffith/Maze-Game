@@ -123,9 +123,9 @@ async function runMultiplayer() {
   const screen = (id) => document.getElementById(`screen-${id}`)
 
   // Words on the resting screens before Round 1 (under your sleeping dot)
-  const REST_GATE    = 'Rest here until everyone arrives.'
-  const REST_LET_IN  = 'Rest here. You’ll be let in soon.'
-  const REST_PAIRING = 'Rest here. We’re finding someone for you.'
+  const REST_GATE    = 'Please rest here while we admit everyone.'
+  const REST_LET_IN  = 'Please rest here. You’ll be admitted shortly.'
+  const REST_PAIRING = 'Please rest here. We’re finding someone for you.'
 
   function showMessage(opts) {
     screen('message').classList.toggle('screen-dark', !!opts.dark)   // white on black (the ending)
@@ -430,7 +430,7 @@ async function runMultiplayer() {
     S.room = room
 
     // Backstage removed me from this room
-    if (room.removed?.[S.uid]) return everyoneLeft('Your group carried on without you.')
+    if (room.removed?.[S.uid]) return everyoneLeft('Your group has decided to proceed without you.')
 
     // This group has merged into a bigger one (or backstage moved it on)
     if (room.next) {
@@ -1441,13 +1441,13 @@ async function runMultiplayer() {
     // In the last round you've got to the end anyway: results, like everyone else
     if (!why && S.stage >= config.lastLinkRound && !config.battleEnabled) return goRejected()
     const label = why ||
-      (S.stage <= 1                                   ? 'The other person left.' :
-       S.stage === 2 && S.otherNames.length === 1     ? `${S.otherNames[0]} left.` :
-                                                        'Everyone else left.')
+      (S.stage <= 1                                   ? 'Your friend has chosen to discontinue.' :
+       S.stage === 2 && S.otherNames.length === 1     ? `${S.otherNames[0]} has chosen to discontinue.` :
+                                                        'Your group has chosen to discontinue.')
     leaveCurrentRoom()
     if (input) input.setDisabled(null)
     S.phase = 'left'
-    showMessage({ label, button: 'Find someone new', onButton: findPartner })
+    showMessage({ label, button: 'Request a replacement', onButton: findPartner })
     joinPerson(true)   // listed as "alone" so backstage can move me into a group
   }
 

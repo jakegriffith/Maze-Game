@@ -11,6 +11,9 @@
 //                  perfectly, and then watches everyone leave.
 //
 // All the wording is here, so it can be changed in one place.
+//
+// The voice, everywhere in the game: one speaker, The Maze™, a relentlessly
+// cheerful HR department. It rejects people in policy language, never in insults.
 
 import { buzz } from './scenes/kit.js'
 
@@ -19,18 +22,18 @@ import { buzz } from './scenes/kit.js'
 // Round 1 (anonymous): short, one line above the pad
 export const DIGS_ROUND1 = [
   'Most people found someone faster.',
-  'Don’t worry. Someone will settle for you.',
-  'Try to seem more fun.',
+  'Don’t worry. We have participants with lower requirements.',
+  'Friendly reminder: try to seem more fun.',
   'Everyone else seems to be doing fine.',
-  'Some dots just take longer to be liked.',
+  'Some participants take longer to be liked. This is normal for you.',
 ]
 // Round 2 (named): {name} is your partner
 export const DIGS_ROUND2 = [
-  'Between us? You could do better than {name}.',
-  '{name} seems a little ordinary.',
-  'Honestly? You’re a bit much for {name}.',
-  '{name} looked for someone else first.',
-  'Are you sure {name} likes you?',
+  'Our records suggest you could do better than {name}.',
+  '{name} tested as average. We thought you should know.',
+  'Feedback from {name}: you’re a bit much.',
+  '{name} requested someone else first.',
+  '{name} has asked about other options.',
 ]
 
 export const SECRET_LABEL = 'A private message for you.'

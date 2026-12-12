@@ -18,7 +18,7 @@ const LEAVE = 'Leave'
 const READY = 'Ready'
 const RULES_HEAD = (round) => `Round ${round} · your group:`
 const RULES_ALONE = (round) => `Round ${round} · just the two of you:`
-const RULES = 'Everyone starts apart in a new maze.\nYou can only see someone\nonce you’ve bumped into them.\nCall out to each other.\nDon’t look at each other’s screens.'
+const RULES = 'You’ve each been moved to a new maze.\nNew people will only be visible\nonce you’ve bumped into them.\nCalling out is encouraged.\nPlease don’t look at each other’s screens.'
 
 const SIZES = [4, 6, 8, 10, 12, 14, 16]   // the maze grows through these
 const R = 22                              // dot radius before the maze appears

@@ -3,7 +3,7 @@
 
 // Shown under "You found each other." after Round 3: go and sit with the
 // other pair. names: ['Ana', 'Ben'] → "Ana and Ben"
-export const FIND_GROUP = (names) => `Now go and find ${joinNames(names)} in the room. Sit together.`
+export const FIND_GROUP = (names) => `Please locate ${joinNames(names)} in the room and sit together.`
 
 function joinNames(names) {
   if (names.length === 1) return names[0]
@@ -17,11 +17,11 @@ export function mountGroup(container, round, otherNames, onReady) {
       <p class="screen-body">Your group:</p>
       <p class="screen-label screen-names"></p>
       <p class="screen-body">
-        Everyone starts apart in a new maze.<br>
-        You can only see someone<br>
-        once you've bumped into them.<br>
-        Call out to each other.<br>
-        Don't look at each other's screens.
+        You’ve each been moved to a new maze.<br>
+        New people will only be visible<br>
+        once you’ve bumped into them.<br>
+        Calling out is encouraged.<br>
+        Please don’t look at each other’s screens.
       </p>
       <button>Ready</button>
     </div>

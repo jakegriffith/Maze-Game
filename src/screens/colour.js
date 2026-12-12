@@ -7,9 +7,9 @@ const COLOUR_BODY  = (name) => `${name} is picking too. Let’s see who picks be
 const COLOUR_READY = 'This one'
 
 // What each phone is told about the result (shown in the bloom)
-export const VERDICT_TAKEN = 'Someone else already picked that one.\nHonestly, it didn’t really suit you.'
+export const VERDICT_TAKEN = 'That color is reserved for other participants.\nWe’ve assigned you this one.'
 export const VERDICT_WON   = (name) => `Great choice!\n${name} picked something else. Yours was better.`
-export const VERDICT_LOST  = (name) => `Your color wasn’t as good a pick as ${name}’s.`
+export const VERDICT_LOST  = (name) => `Thank you for your input.\n${name}’s was better.`
 export const COLOUR_WAIT   = (name) => `Waiting for ${name} to choose.`
 
 import { config } from '../config.js'

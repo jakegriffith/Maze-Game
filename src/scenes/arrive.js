@@ -12,7 +12,7 @@ import { startScene, currentScene, seg, io, inC, outBack, hump, squashDot, buzz,
 const HELLO = 'This is you! Isn’t that nice?'
 const KEEP_OPEN = 'Keep this screen open.'
 const WAKE = 'Time to find a friend!'
-const WAKE_NOTE = 'You won’t see anyone at first.\nRoll around until you bump into someone.'
+const WAKE_NOTE = 'You won’t see any other participants at first.\nRoll around until you bump into one.'
 const WAKE_BUTTON = 'Let’s find a friend!'
 const LEAVE = 'Leave'
 
