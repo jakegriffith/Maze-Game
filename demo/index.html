@@ -9,6 +9,12 @@
     html, body { height: auto; }
     main { max-width: 560px; margin: 0 auto; padding: 56px 24px 80px; display: flex; flex-direction: column; gap: 40px; }
     h1 { font-size: 2.2rem; font-weight: normal; line-height: 1.2; }
+    .quick { display: flex; flex-direction: column; gap: 10px; }
+    .quick h2 { font-style: italic; color: #6b655c; font-size: 1.15rem; }
+    .quick .btn { padding: 1rem 1.2rem; font-size: 1.15rem; letter-spacing: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 14px; }
+    .quick small { font-size: 0.9rem; color: #6b655c; }
+    .quick p { font-size: 0.95rem; line-height: 1.5; color: #6b655c; }
+    h1.second { font-size: 1.6rem; }
     .intro { font-size: 1.1rem; line-height: 1.6; color: #333; }
     ol { list-style: none; display: flex; flex-direction: column; gap: 28px; border-top: 1px solid #111; padding-top: 28px; }
     li { display: flex; flex-direction: column; gap: 10px; }
@@ -21,8 +27,17 @@
 </head>
 <body>
   <main>
-    <h1>Cinematic demos</h1>
-    <p class="intro">These were the try-outs; 1–6 are now built into the real game, 7 and 8 are new try-outs. None of these pages connect to the real game. Open the phone ones on a phone, and the projector ones on the laptop.</p>
+    <h1>The Maze™ demos</h1>
+    <section class="quick">
+      <h2>For office hours</h2>
+      <a class="btn" href="opening.html?v=current">Opening: current <small>36 seconds, laptop</small></a>
+      <a class="btn" href="opening.html?v=retraining">Opening: re-training (new) <small>27 seconds, laptop</small></a>
+      <a class="btn" href="arriving-phone.html">The beginning, on a phone <small>from your name to Round 1</small></a>
+      <a class="btn" href="endings.html?v=A">The ending <small>15 seconds, phone or laptop</small></a>
+      <p>The re-training opening is only here. The real game still plays the current one.</p>
+    </section>
+    <h1 class="second">Everything else</h1>
+    <p class="intro">These were the try-outs; 1–6 are now built into the real game, and so is ending A from 8. None of these pages connect to the real game. Open the phone ones on a phone, and the projector ones on the laptop.</p>
     <ol>
       <li>
         <h2>1. Arriving</h2>

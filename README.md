@@ -26,6 +26,8 @@ The mazes grow as more people share them: 12×12 for 2, 15×15 for 4. Many group
 
 The QR code always points at `phone.html` on whatever site the laptop page is open on, so it never needs updating.
 
+**The demo page** (`jakegriffith.github.io/Maze-Game/demo/`) has quick links to both opening films, the beginning on a phone, and the ending. It never touches the real game. The second opening, *Mandatory Re-training* (`demo/opening-retraining.js`), is only there until the team approves it.
+
 **The laptop page** opens on a title card. Press **Begin** to play the opening film (36 seconds); it ends on the QR code. Add `?qr` to the address to go straight to the QR code. The laptop page has no buttons of its own: the film is controlled from the dashboard (play, pause, back/forward 10 seconds, skip to the QR code, back to the title card). Space and the arrow keys on the projector laptop still work as a backup. Everyone who has typed their name rolls in along the bottom with their name and sleeps until they're let in. When backstage opens **the way back**, the page switches to the night landscape on its own.
 
 **Editing the laptop page:**

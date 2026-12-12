@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The opening film</title>
+  <!-- Plays either opening film, with its music. Never connects to the real game.
+       opening.html?v=current     the one in the game (src/projector/opening.js)
+       opening.html?v=retraining  the new one (demo/opening-retraining.js), demo only -->
+  <link rel="stylesheet" href="demo.css" />
+  <style>
+    html, body { overflow: hidden; background: #f5f0e8; }
+    #screen { position: fixed; inset: 0 0 64px; cursor: pointer; }
+    #stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    #play {
+      position: absolute; left: 50%; top: 72%; transform: translate(-50%, -50%);
+      background: #111; color: #f5f0e8; font-size: 1.4rem; padding: 0.9rem 3.2rem;
+    }
+    #bar {
+      position: fixed; left: 0; right: 0; bottom: 0; height: 64px; padding: 0 14px;
+      display: flex; align-items: center; gap: 8px; border-top: 1px solid #111; background: #f5f0e8;
+      overflow-x: auto; white-space: nowrap;
+    }
+    #bar button, #bar a { padding: 0.4rem 0.9rem; font-size: 0.95rem; min-height: 44px; letter-spacing: 0; display: inline-flex; align-items: center; flex: none; }
+    #bar .on { background: #111; color: #f5f0e8; }
+    #bar .gap { flex: 1; min-width: 8px; }
+    #clock { color: #6b655c; font-size: 0.95rem; min-width: 6.2em; text-align: center; flex: none; font-variant-numeric: tabular-nums; }
+    [hidden] { display: none !important; }
+    /* full screen: just the film */
+    :fullscreen #screen { inset: 0; }
+    :fullscreen #bar { display: none; }
+  </style>
+</head>
+<body>
+  <div id="screen">
+    <canvas id="stage"></canvas>
+    <button id="play">Play</button>
+  </div>
+  <div id="bar">
+    <button data-v="current">Current</button>
+    <button data-v="retraining">Re-training (new)</button>
+    <span class="gap"></span>
+    <button id="restart">Start over</button>
+    <button id="back">Back 5 s</button>
+    <button id="pause">Play</button>
+    <button id="forward">Forward 5 s</button>
+    <span id="clock"></span>
+    <span class="gap"></span>
+    <button id="full">Full screen</button>
+    <a class="ghost btn" href="index.html">All demos</a>
+  </div>
+
+<script type="module">
+import * as current from '../src/projector/opening.js'
+import * as retraining from './opening-retraining.js'
+
+const FILMS = { current, retraining }
+const $ = (id) => document.getElementById(id)
+const asked = new URLSearchParams(location.search).get('v')
+let v = FILMS[asked] ? asked : 'retraining'
+let t = 0, playing = false, last = performance.now()
+const film = () => FILMS[v]
+
+// ── The stage: 1920×1080, scaled to fit ───────────────────────────────
+const cv = $('stage'), ctx = cv.getContext('2d')
+function size() {
+  const dpr = window.devicePixelRatio || 1, { width: w, height: h } = $('screen').getBoundingClientRect()
+  cv.width = w * dpr; cv.height = h * dpr
+  const k = Math.min(w / 1920, h / 1080)
+  ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * (w - 1920 * k) / 2, dpr * (h - 1080 * k) / 2)
+}
+new ResizeObserver(size).observe($('screen'))
+size()
+
+// ── Music: follows the film's clock (as on the projector) ─────────────
+const music = new Audio('../audio/opening.mp3')
+music.preload = 'auto'
+let tried = -1e9
+function syncMusic(gesture = false) {
+  try {
+    const level = playing ? film().musicLevel(t) : 0
+    if (level <= 0) { if (!music.paused) music.pause(); return }     // a real silence, even on phones
+    const want = film().musicTime ? film().musicTime(t) : t
+    music.volume = level
+    if (music.readyState >= 1 && Math.abs(music.currentTime - want) > 0.3) music.currentTime = want
+    if (music.paused && want < (music.duration || 1e9) - 0.05 && (gesture || performance.now() - tried > 300)) {
+      tried = performance.now()
+      music.play()?.catch(() => {})
+    }
+  } catch { /* never let the music stop the film */ }
+}
+
+// ── Controls ──────────────────────────────────────────────────────────
+function play(on) {
+  if (on && t >= film().FILM_END) t = 0
+  playing = on
+  syncMusic(true)
+  show()
+}
+function jump(to) { t = Math.max(0, Math.min(film().FILM_END, to)); syncMusic(); show() }
+function choose(name) {
+  v = name; t = 0; playing = false
+  syncMusic()
+  history.replaceState(null, '', `?v=${v}`)
+  show()
+}
+function show() {
+  $('play').hidden = playing || t > 0.01
+  $('pause').textContent = playing ? 'Pause' : 'Play'
+  for (const b of document.querySelectorAll('[data-v]')) b.classList.toggle('on', b.dataset.v === v)
+}
+$('screen').addEventListener('click', () => play(!playing))
+$('pause').addEventListener('click', () => play(!playing))
+$('restart').addEventListener('click', () => { t = 0; play(true) })
+$('back').addEventListener('click', () => jump(t - 5))
+$('forward').addEventListener('click', () => jump(t + 5))
+for (const b of document.querySelectorAll('[data-v]')) b.addEventListener('click', () => choose(b.dataset.v))
+if (!document.documentElement.requestFullscreen) $('full').hidden = true      // iPhones can't
+$('full').addEventListener('click', () => { document.documentElement.requestFullscreen(); if (!playing) play(true) })
+window.addEventListener('keydown', (e) => {
+  if (e.key === ' ') { e.preventDefault(); play(!playing) }
+  if (e.key === 'ArrowLeft') jump(t - 5)
+  if (e.key === 'ArrowRight') jump(t + 5)
+})
+// a button keeps the keyboard after a click: give it back, so space only ever means play / pause
+$('bar').addEventListener('click', () => document.activeElement?.blur())
+
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+function frame(now) {
+  requestAnimationFrame(frame)
+  const dt = Math.min(0.1, (now - last) / 1000)
+  last = now
+  if (playing) {
+    t += dt
+    if (t >= film().FILM_END) { t = film().FILM_END; play(false) }
+  }
+  syncMusic()
+  $('clock').textContent = `${mmss(t)} of ${mmss(film().FILM_END)}`
+  ctx.globalAlpha = 1
+  // before it starts, show a still instead of an empty or black screen
+  if (!playing && t === 0) { if (v === 'current') current.drawTitle(ctx, now / 1000); else film().drawFilm(ctx, 2) }
+  else film().drawFilm(ctx, t)
+}
+show()
+requestAnimationFrame(frame)
+if (new URLSearchParams(location.search).has('debug')) window.__film = { set: (x) => { t = x; playing = false; show() }, get: () => ({ t, v, playing, music: { at: music.currentTime, paused: music.paused, volume: music.volume } }) }
+</script>
+</body>
+</html>
