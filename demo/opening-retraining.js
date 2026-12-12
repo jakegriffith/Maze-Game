@@ -11,16 +11,16 @@
 //   11–14 s      the office goes still; the neighbours roll their chairs away
 //   14–18 s      the office becomes the maze: the camera rises to look
 //                straight down while partitions and desks swing into place
-//   17–21 s      everyone rolls around the maze, looking. At 18 s the music
-//                stops for the threat; nothing on screen reacts to it
-//   21–24.5 s  * music again: three of them turn out to be your friends; the
+//   17–21 s      everyone rolls around the maze, looking. The threat comes up
+//                at 18 s; nothing reacts to it, and the music plays on
+//   21–24.5 s  * three of them turn out to be your friends; the
 //                four of you roll off, and circle
 //   24.5–29 s  * the circle shrinks into the logo; the end card
 //
 // The office and the maze are one scene, seen through one camera (see cam):
 // tilted like a doll's house at first, straight down at the end.
 // Same exports as src/projector/opening.js (drawFilm, FILM_END, musicLevel),
-// plus musicTime, so it can be swapped in later.
+// so it can be swapped in later.
 
 import { clamp, seg, io, inC, outBack, hump } from '../src/projector/util.js'
 
@@ -68,7 +68,7 @@ const B = {
   swing:      [14, 17],       // the office becomes the maze
   capTask:    [14.9, 18],
   search:     17,             // everyone starts rolling through the corridors
-  threat:     [18, 21],       // the music stops; nothing else does
+  threat:     [18, 21],       // the camera holds on the whole maze
   capThreat:  [18.2, 21],
   roll:       [21.5, 24.1],   // you roll off with three friends
   mazeOut:    [23.5, 24.6],
@@ -81,11 +81,9 @@ const B = {
 }
 export const FILM_END = 29
 
-// The music drops out completely for the threat, and fades at the very end
-export const musicLevel = (t) => (t >= B.threat[0] && t < B.threat[1] ? 0 : 1 - seg(t, FILM_END - 0.5, FILM_END))
-// Where in audio/opening.mp3 (made for the 36 s film) to be at film time t:
-// during the silence it skips ahead, so the track's own ending lands on ours
-export const musicTime = (t) => (t < B.threat[1] ? t : t + 36 - FILM_END)
+// The music plays straight through at one level. (audio/opening.mp3 was made for
+// the 36 s film, so it fades out with the picture at the end.)
+export const musicLevel = (t) => 1 - seg(t, ...B.fadeOut)
 
 // ── Camera ────────────────────────────────────────────────────────────
 // World units are maze cells: x to the right, y towards us, z up.
