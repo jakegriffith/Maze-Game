@@ -11,8 +11,10 @@
 //   11–14 s      the office goes still; the neighbours roll their chairs away
 //   14–18 s      the office becomes the maze: the camera rises to look
 //                straight down while partitions and desks swing into place
-//   18–21 s      silence. Everyone fades; the light closes in around you
-//   21–24.5 s  * light again: three friends fall in, the four circle
+//   17–21 s      everyone rolls around the maze, looking. At 18 s the music
+//                stops for the threat; nothing on screen reacts to it
+//   21–24.5 s  * music again: three of them turn out to be your friends; the
+//                four of you roll off, and circle
 //   24.5–29 s  * the circle shrinks into the logo; the end card
 //
 // The office and the maze are one scene, seen through one camera (see cam):
@@ -65,12 +67,10 @@ const B = {
   rise:       [14, 16.7],     // the camera rises to look straight down
   swing:      [14, 17],       // the office becomes the maze
   capTask:    [14.9, 18],
-  fade:       [17.6, 19.2],   // the others fade, one by one
-  dark:       [18, 19.6],     // the light closes in around you
-  capThreat:  [18.9, 21],
-  light:      [21, 21.8],     // …and opens again
-  friendsIn:  [21.2, 21.8],
-  roll:       [21.5, 24.1],   // you roll off; three friends fall in
+  search:     17,             // everyone starts rolling through the corridors
+  threat:     [18, 21],       // the music stops; nothing else does
+  capThreat:  [18.2, 21],
+  roll:       [21.5, 24.1],   // you roll off with three friends
   mazeOut:    [23.5, 24.6],
   toCircle:   [23.5, 25],     // the four circle each other
   toLogo:     [25.2, 26.4],   // the circle shrinks into the logo
@@ -82,10 +82,10 @@ const B = {
 export const FILM_END = 29
 
 // The music drops out completely for the threat, and fades at the very end
-export const musicLevel = (t) => (t >= B.dark[0] && t < B.light[0] ? 0 : 1 - seg(t, FILM_END - 0.5, FILM_END))
+export const musicLevel = (t) => (t >= B.threat[0] && t < B.threat[1] ? 0 : 1 - seg(t, FILM_END - 0.5, FILM_END))
 // Where in audio/opening.mp3 (made for the 36 s film) to be at film time t:
 // during the silence it skips ahead, so the track's own ending lands on ours
-export const musicTime = (t) => (t < B.light[0] ? t : t + 36 - FILM_END)
+export const musicTime = (t) => (t < B.threat[1] ? t : t + 36 - FILM_END)
 
 // ── Camera ────────────────────────────────────────────────────────────
 // World units are maze cells: x to the right, y towards us, z up.
@@ -452,7 +452,8 @@ furnish()
 
 const LINE = 0.024                         // how thick the maze's lines are, in cells
 const GAP = 0.8                            // spacing in the line of friends
-const FRIENDS_AT = [3, 5.2, 7.4]           // where the friends wait along your route
+const FRIENDS_AT = [4, 6, 8]               // where the friends wait along your route
+const STEP = 0.5, MEET = 9, STEPS = 16     // seconds per cell; friends in place after 9 steps (21.5 s)
 const maze = (() => {
   let s = 20261214
   const rnd = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
@@ -488,18 +489,61 @@ const maze = (() => {
     const [x, y] = p.act === 'walk' ? walkAt(99) : [p.x, p.y]
     let best = null
     for (let v = 0; v < n; v++) if (!cells.has(v)) { const [a, b] = centre(v), l = Math.hypot(a - x, b - y); if (!best || l < best[0]) best = [l, v] }
-    cells.add(best[1]); p.cell = centre(best[1]); p.luck = rnd()
+    cells.add(best[1]); p.cell = centre(best[1]); p.v = best[1]
   }
 
-  // your way through it, to your friends
-  const prev = Array(n).fill(-1), dist = Array(n).fill(-1), q = [me]
-  dist[me] = 0
-  while (q.length) { const u = q.shift(); for (const v of adj[u]) if (dist[v] < 0) { dist[v] = dist[u] + 1; prev[v] = u; q.push(v) } }
-  let goal = me
-  for (let v = 0; v < n; v++) if (Math.abs(dist[v] - 10) < Math.abs(dist[goal] - 10)) goal = v
-  const path = []
-  for (let v = goal; v >= 0; v = prev[v]) path.unshift(centre(v))
-  return { rising, path }
+  // Who rolls where (17 s on), one cell per STEP. Nobody goes through a wall or
+  // into anyone else. Three of them end up waiting along your route by the
+  // time you set off; everyone else keeps off it from then on.
+  const from = (a) => {
+    const prev = Array(n).fill(-1), dist = Array(n).fill(-1), q = [a]
+    dist[a] = 0
+    while (q.length) { const u = q.shift(); for (const v of adj[u]) if (dist[v] < 0) { dist[v] = dist[u] + 1; prev[v] = u; q.push(v) } }
+    return { prev, dist }
+  }
+  const shuffled = (a) => a.map((v) => [rnd(), v]).sort((x, y) => x[0] - y[0]).map((x) => x[1])
+  const { prev, dist } = from(me), others = office.people.filter((p) => p !== ME)
+  const goals = [...Array(n).keys()].filter((v) => dist[v] >= 9 && dist[v] <= 12)
+  for (let tries = 0; tries < 3000; tries++) {
+    const ids = []
+    for (let v = goals[tries % goals.length]; v >= 0; v = prev[v]) ids.unshift(v)
+    const route = new Set(ids), at = Array.from({ length: STEPS + 1 }, () => new Map([[me, ME]])), plans = new Map()
+    const plan = (p, target) => {
+      const away = target === null ? null : from(target).dist, dead = new Set(), path = [p.v]
+      const go = (k) => {
+        if (k === STEPS) return true
+        const v = path[k], last = path[k - 1]
+        // carry on forwards if possible; now and then stop and think; turn back last
+        const on = shuffled(adj[v].filter((u) => u !== last)), back = last !== undefined && last !== v ? [last] : []
+        for (const u of rnd() < 0.15 ? [v, ...on, ...back] : [...on, ...(rnd() < 0.5 ? [v, ...back] : [...back, v])]) {
+          const key = (k + 1) * n + u
+          if (dead.has(key) || at[k + 1].has(u) || (at[k].has(u) && at[k].get(u) === at[k + 1].get(v) && at[k].get(u))) continue
+          if (target !== null ? away[u] > Math.max(0, MEET - k - 1) : k + 1 >= MEET - 1 && route.has(u)) continue
+          path.push(u)
+          if (go(k + 1)) return true
+          path.pop(); dead.add(key)
+        }
+        return false
+      }
+      if (!go(0)) return false
+      path.forEach((v, k) => at[k].set(v, p))
+      plans.set(p, path)
+      return true
+    }
+    const friends = [], free = new Set(others)
+    const ok = shuffled([0, 1, 2]).every((j) => {
+      const k = FRIENDS_AT[j]
+      const d = from(ids[k]).dist
+      const p = [...free].filter((q) => d[q.v] >= 1 && d[q.v] <= MEET).sort((a, b) => d[a.v] - d[b.v])[Math.floor(rnd() * 4)]
+      if (!p || !plan(p, ids[k])) return false
+      free.delete(p); friends[j] = p
+      return true
+    }) && [...free].sort((a, b) => route.has(b.v) - route.has(a.v)).every((p) => plan(p, null))
+    if (!ok) continue
+    for (const [p, path] of plans) p.plan = path.map(centre)
+    return { rising, path: ids.map(centre), friends }
+  }
+  throw new Error('no way through the maze')
 })()
 
 // ── Movement ──────────────────────────────────────────────────────────
@@ -553,11 +597,15 @@ function pose(p, t) {
   p.dx = lerp((p.x - ME.x) / d * shove, p.cell[0] - p.x, go)
   p.dy = lerp((p.y - ME.y) / d * shove, p.cell[1] - p.y, go)
   p.gone = k
-  const a = lerp(B.fade[0], B.fade[1] - 0.5, p.luck)
+  if (t > B.search - 0.2) {                // off through the corridors (averaged a little, so corners are round)
+    let x = 0, y = 0
+    for (let i = -2; i <= 2; i++) { const [a, b] = along(p.plan, (t + i * 0.07 - B.search) / STEP); x += a / 5; y += b / 5 }
+    p.dx = x - p.x; p.dy = y - p.y
+  }
   const start = hop(k, 0.1, 0.6)           // a startled jump as the walls sweep past
   const sq = h.sq * (k > 0 ? 0 : 1) + start.sq
   p.look = { sx: 1 + 0.16 * sq, sy: 1 - 0.16 * sq, lift: (k > 0 ? start.h * 0.2 : h.h * hgt) * cam.S,
-    alpha: 1 - io(seg(t, a, a + 0.5)), wear: p.wear }
+    alpha: 1 - io(sg(t, 'mazeOut')), wear: p.wear }
 }
 
 // ── The film ──────────────────────────────────────────────────────────
@@ -585,11 +633,8 @@ function camera(t) {
   const lean = io(sg(t, 'lean')) * (1 - rise)
   S = lerp(S, 205, lean); x = lerp(x, ME.x + 0.15, lean); y = lerp(y, ME.y - 0.35, lean); ay = lerp(ay, 480, lean)
   S = lerp(S, 108, rise); ay = lerp(ay, 466, rise)
-  // the threat: slowly in on you; then following you to your friends
-  const push = io(seg(t, B.dark[0] - 0.4, B.light[0]))
-  let tx = ME.cell[0], ty = ME.cell[1]
-  const f = io(seg(t, B.light[0], B.light[0] + 1.6))
-  if (f > 0) { const [a, b] = followPoint(t); tx = lerp(tx, a, f); ty = lerp(ty, b, f) }
+  // then in on you, following you and your friends
+  const push = io(seg(t, B.threat[1], B.threat[1] + 1.6)), [tx, ty] = followPoint(t)
   aim(lerp(S, 128, push), lerp(x, tx, push), lerp(y, ty, push), ay, rise)
 }
 
@@ -635,7 +680,7 @@ function drawScene(t) {
     const there = p.act === 'walk' ? clamp(popped(t, ...walkAt(0)), 0, 1) : clamp(popped(t, p.x, p.y), 0, 1)
     if (!p.mine && there < 1) { p.look.sx *= there; p.look.sy *= there }
     if (p.seated && !p.loose && !(p.mine && popped(t, p.x, p.y) <= 0.01)) continue
-    if (p.mine && t > B.roll[0]) continue
+    if (t >= B.roll[0] && (p.mine || maze.friends.includes(p))) continue     // drawFriends has them
     list.push([near(p.x + p.dx, p.y + p.dy), p.mine && !p.loose ? 1 : 0, 1, () => drawPerson(p)])
   }
   list.sort((a, b) => a[0] - b[0])
@@ -653,7 +698,7 @@ function drawScene(t) {
 function poseMe(t) {
   let sx = 1, sy = 1, lift = 0
   if (t > B.born[1] && t < B.lift[0]) { const b = 1 + 0.045 * Math.sin(2 * Math.PI * (t - B.born[1]) / 2.6); sx *= b; sy *= b }
-  sy *= 1 - 0.85 * (hump(t, ...B.blink) + hump(t, 13.75, 13.92) + hump(t, 20.2, 20.36))
+  sy *= 1 - 0.85 * (hump(t, ...B.blink) + hump(t, 13.75, 13.92))
   const busy = t < B.still ? hopEvery(t, 0.46, 0.32, 8, B.still) : { h: 0, sq: 0 }
   const jump = hop(changed(t, ME.x, ME.y), 0.1, 0.6)
   const all = [['hop1', 0.4], ['hop2', 0.22], ['bounce1', 0.24], ['bounce2', 0.09]].map(([k, g]) => [hop(t, ...B[k]), g])
@@ -674,40 +719,32 @@ function drawFriends(t) {
     const [x, y] = at3(...along(maze.path, k)), a = circleAngle(t) - j * Math.PI / 2
     return [lerp(x, 960 + R * Math.cos(a), circ), lerp(y, cy + R * Math.sin(a), circ), lerp(d0, cd, circ)]
   }
-  const h = hopEvery(t, 0.62, 0.55, 0.05), q = h.sq * (1 - circ)
-  FRIENDS_AT.forEach((p, j) => {
-    const [x, y, d] = place(Math.max(p, lead + GAP * (j + 1)), j + 1)
-    ctx.globalAlpha = io(sg(t, 'friendsIn')) * fade
-    face(x, y + d / 2 - h.h * 0.2 * cam.S * (1 - circ), d, 1 + 0.2 * q, 1 - 0.2 * q, null)
-  })
-  if (t > B.roll[0]) { const [x, y, d] = place(lead, 0); ctx.globalAlpha = fade; face(x, y + d / 2, d, 1, 1, 'badge', 1 - circ) }
+  const each = (k, j, wear, lift, sx, sy) => {
+    const [x, y, d] = place(k, j)
+    ctx.globalAlpha = 0.16 * (1 - circ); ctx.fillStyle = css(INK)
+    ctx.beginPath(); ctx.ellipse(x + 0.05 * cam.S, y + 0.02 * cam.S, d * 0.5, d * 0.4, 0, 0, Math.PI * 2); ctx.fill()
+    ctx.globalAlpha = fade
+    face(x, y + d / 2 - lift, d, sx, sy, wear, 1 - circ)
+  }
+  // the friends hop in step, all the way to the circle
+  const on = seg(t, B.roll[0], B.roll[0] + 0.3) * (1 - circ), h = hopEvery(t, 0.62, 0.55, 0.05), q = h.sq * on
+  maze.friends.forEach((p, j) => each(Math.max(FRIENDS_AT[j], lead + GAP * (j + 1)), j + 1, p.wear, h.h * 0.2 * cam.S * on, 1 + 0.2 * q, 1 - 0.2 * q))
+  each(lead, 0, 'badge', 0, 1, 1)
   ctx.globalAlpha = 1
 }
 
 function disc(x, y, r, a) { ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(x, y, Math.max(0, r), 0, Math.PI * 2); ctx.fillStyle = css(PAPER); ctx.fill(); ctx.globalAlpha = 1 }
-const NIGHT = [13, 12, 11]
-const cover = (c, a = 1) => { ctx.fillStyle = css(c, a); ctx.fillRect(-2000, -2000, 6000, 6000) }
+const cover = (c) => { ctx.fillStyle = css(c); ctx.fillRect(-2000, -2000, 6000, 6000) }
 
-// the threat: the light draws in to a small warm pool around you, then opens
-function closeIn(t) {
-  const shut = io(sg(t, 'dark')), open = inC(sg(t, 'light'))
-  if (shut <= 0 || open >= 1) return
-  const [x, y] = at3(ME.cell[0], ME.cell[1])
-  const r = logLerp(1500, 120, shut) * (t < B.light[0] ? 1 + 0.03 * Math.sin(t * 5) : 1) + 2200 * open
-  const g = ctx.createRadialGradient(x, y, r * 0.45, x, y, r * 1.5)
-  const a = Math.min(1, shut * 2.5)
-  g.addColorStop(0, css(NIGHT, 0)); g.addColorStop(0.35, css(NIGHT, 0.55 * a)); g.addColorStop(1, css(NIGHT, a))
-  ctx.fillStyle = g; ctx.fillRect(-2000, -2000, 6000, 6000)
-}
-
-const CAPTIONS = [['hello', 'capHello', 950], ['welcome', 'capWelcome', 1004], ['review', 'capReview', 1004], ['task', 'capTask', 1004], ['threat', 'capThreat', 900, true]]
+const CAPTIONS = [['hello', 'capHello', 950], ['welcome', 'capWelcome', 1004], ['review', 'capReview', 1004], ['task', 'capTask', 1004], ['threat', 'capThreat', 1004]]
 function captions(t) {
-  for (const [w, k, y, night] of CAPTIONS) {
+  for (const [w, k, y] of CAPTIONS) {
     const [a, b] = B[k], alpha = Math.min(io(seg(t, a, a + 0.6)), 1 - io(seg(t, b - 0.5, b)))
     if (alpha <= 0) continue
     ctx.font = '52px Georgia, serif'; ctx.textAlign = 'center'; ctx.globalAlpha = alpha
-    if (!night) { const l = ctx.measureText(WORDS[w]).width; ctx.fillStyle = css(PAPER); ctx.fillRect(960 - l / 2 - 36, y - 54, l + 72, 80) }
-    ctx.fillStyle = css(night ? PAPER : INK)
+    const l = ctx.measureText(WORDS[w]).width
+    ctx.fillStyle = css(PAPER); ctx.fillRect(960 - l / 2 - 36, y - 54, l + 72, 80)
+    ctx.fillStyle = css(INK)
     ctx.fillText(WORDS[w], 960, y)
   }
   ctx.globalAlpha = 1
@@ -746,8 +783,7 @@ export function drawFilm(c, t) {
   for (const p of office.people) { p.loose = false; if (p !== ME) pose(p, t) }
   poseMe(t)
   if (t >= B.born[0] && t < B.mazeOut[1]) drawScene(t)
-  if (t >= B.friendsIn[0]) drawFriends(t)
-  closeIn(t)
+  if (t >= B.roll[0]) drawFriends(t)
   captions(t)
   card(t)
 
