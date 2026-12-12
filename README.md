@@ -8,7 +8,8 @@ People in the same room scan a QR code on a shared screen. Each gets a maze on t
 - **Round 2 (same 2):** You learn their name and may call out loud (but not look at each other's screens).
 - **Then the pair chooses a color together** for their balls.
 - **Round 3 (4):** Your pair joins another pair. You can always see your original partner; the new pair appears only once you've bumped into them. Touching someone **links** you; the round ends when everyone is linked into one group, like a chain of hands.
-- **The results:** nobody passes. Each phone gets "A message from The Maze™" quoting what that person said they wanted in a friend, and turning them down. They hold there until the next thing happens. (A true ending, going back into a dark maze, is being chosen from the try-outs in `demo/endings.html`.)
+- **The results:** nobody passes. Each phone gets "A message from The Maze™" quoting what that person said they wanted in a friend, and turning them down.
+- **Back into The Maze:** when you press it on the dashboard, every phone and the projector are walked into a dark maze on their own, and stay black.
 
 The mazes grow as more people share them: 12×12 for 2, 15×15 for 4. Many groups play at once, on a rolling basis. (The old Round 4 battle is switched off; see **The Battle (switched off)** below.)
 
@@ -52,7 +53,8 @@ The maze QR keeps the three big corner squares and the small alignment square so
 11. **"Waiting for another pair."** Your two colored dots side by side.
 12. **Becoming four.** The other pair rolls in from the edge as rings, with their names: *"Noor and Leo are joining you."* The four huddle, a maze grows up around them, and everyone is lifted to a different corner; the others vanish, your partner stays. Then Round 3's rules and Ready. (A pair nobody joined within 60 seconds just sees the maze grow around the two of them.)
 13. **The maze (Round 3).** Your partner is always visible in your color; the other pair appears as rings once you bump into them. **"You found each other."** *"Now go and find Noor and Leo in the room. Sit together."*
-14. **The results.** There is no group conversation any more. A few seconds apart, each phone gets "A message from The Maze™": *"Hey Sam, you asked for “someone kind” in a friend, but you didn’t meet the eligibility criteria…"* There is no button. A quiet line underneath changes every 14 seconds ("Processing your results…", "Thank you for your patience."). The dashboard counts them as **finished**, and only **Reset session** moves them on.
+14. **The results.** There is no group conversation any more. A few seconds apart, each phone gets "A message from The Maze™": *"Hey Sam, you asked for “someone kind” in a friend, but you didn’t meet the eligibility criteria…"* There is no button. A quiet line underneath changes every 14 seconds ("Processing your results…", "Thank you for your patience."). The dashboard counts them as **finished**, and they hold there until you send everyone back in.
+15. **Back into The Maze.** When you press **Send everyone back in**, every phone and the projector play the same 15 seconds: *"We’ve reviewed your results. You have not satisfied our requirements."* A button, *Please reenter The Maze*, presses itself. You walk in through a dark doorway, round one corner, and the darkness closes in. *"Be careful."* Then black, until **Reset session**. The words and timing are at the top of `src/ending.js`.
 
 **How groups grow:** after Round 2, a pair joins the longest-waiting other pair to make a group of 4. If nobody is ready within **60 seconds**, the pair carries on to Round 3 as a pair.
 
@@ -118,6 +120,7 @@ The top of the dashboard is **the show, in order**: five numbered steps, each wi
 2. **The opening film.** Buttons: *Play the opening from the start*, *Pause* / *Carry on playing*, *Back 10 s*, *Forward 10 s*, *Skip to the QR code*, *Back to the title card*. The status line says what the projector is showing ("Playing the film: 0:42 of 1:36"), or that the projector page isn't open.
 3. **Start.** People who scan in wait at the gate (listed under *At the gate*). Press Start when most are in: everyone is paired and Round 1 begins. Later arrivals wait under *Scanned in after Start*: press **Let in** next to a name, or **Let everyone in**.
 4. **Is everyone finished?** A live count: *31 finished · 6 still playing · 2 waiting*. *Waiting* means they aren't in a group: pair them, or put them in one. If a pair is stuck choosing a color, press **Choose for them** on its row.
+5. **The ending: back into The Maze.** Press it twice. It takes everyone at once, wherever they are, and can't be stopped. Afterwards every phone and the projector are black until you press **Reset session**, so wait until phones are put away. The music comes from the projector laptop; phones are silent.
 5. **Everyone rises as stars** (then "Go back to your seat."). Starts by itself once everyone has reached the light and nobody is still playing or waiting anywhere else for 5 seconds. Press **Do it now** if, say, someone's phone died on the road. It stays on the night sky until you press **Reset session**.
 
 **What you can see:**

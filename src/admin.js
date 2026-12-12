@@ -34,6 +34,14 @@ export function showFinale(on) {
   return update(ref(db, 'lobby/session'), { showFinale: !!on })
 }
 
+// The ending: every phone, wherever it is, and the projector go back into
+// The Maze and stay black until Reset
+export function playEnding() {
+  return update(ref(db, 'lobby/session'), {
+    ending: { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, at: serverTimestamp() },
+  })
+}
+
 // Let in everyone who arrived before Start (and hasn't been let in yet)
 export function sweepGate(session, people) {
   if (!session?.open || !session.startedAt) return

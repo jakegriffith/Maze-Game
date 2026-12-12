@@ -116,6 +116,7 @@ async function runMultiplayer() {
   const { alone } = await import('./scenes/alone.js')
   const { rejected } = await import('./scenes/rejected.js')
   const W = await import('./whispers.js')
+  const { playEnding } = await import('./ending.js')
   const scene = (play, fallback) => {
     try { return play() } catch (err) { console.error(err); fallback(); return null }
   }
@@ -198,6 +199,8 @@ async function runMultiplayer() {
     stayer: false,       // the one in the group who never gets the secret
     whisperSeen: null,   // last /lobby/session/whisperNow seen (backstage "send now")
     circle: null,        // the circle scene, while the group talks
+    ending: null,        // the ending, once it's playing (then black, until Reset)
+    endingId: undefined, // last /lobby/session/ending seen
   }
 
   const debug = new URLSearchParams(location.search).has('debug')
@@ -252,6 +255,7 @@ async function runMultiplayer() {
     const epoch = session?.epoch ?? null
     if (S.epoch === undefined) S.epoch = epoch
     else if (epoch !== S.epoch) { S.epoch = epoch; onReset(); return }
+    if (followEnding(session?.ending || null)) return
     if (S.phase === 'gate') showGate()
     if (S.phase === 'final-wait' && session?.final?.open) finalIntro()
     // Backstage: "send everyone's secret message now" (within a few seconds each)
@@ -262,9 +266,35 @@ async function runMultiplayer() {
     }
   }
 
+  // Backstage sent everyone back into The Maze: wherever this phone is, it
+  // plays the ending and stays black until Reset. Returns true once it has.
+  function followEnding(e) {
+    const first = S.endingId === undefined
+    const isNew = !!e?.id && e.id !== S.endingId
+    S.endingId = e?.id || null
+    if (S.ending) return true
+    if (!isNew) return false
+    const late = mp.serverNow() - (e.at || 0) > config.endingLateSeconds * 1000
+    if (first && late) return false        // left over from earlier: someone new just arrived
+    S.gen++
+    clearWhispers()
+    if (S.unsubMove) { S.unsubMove(); S.unsubMove = null }
+    if (S.lobby) { const l = S.lobby; S.lobby = null; l.cancel().catch(console.error) }
+    dropPerson()
+    leaveCurrentRoom()
+    S.phase = 'ended'
+    currentScene()?.stop()
+    document.activeElement?.blur?.()       // put the keyboard away
+    // a phone that was asleep goes straight to black, so it can't light up later
+    S.ending = playEnding(document.body, { buzz: true, black: late })
+    return true
+  }
+
   // Backstage pressed Reset: drop everything, wait at the gate again
   function onReset() {
     S.gen++
+    if (S.ending) { S.ending.stop(); S.ending = null }
+    S.endingId = null
     clearWhispers()
     if (S.finalRoomId) { mp.leaveFinal(S.finalRoomId, S.uid).catch(console.error); S.finalRoomId = null }
     if (['entry', 'signing-in'].includes(S.phase)) return

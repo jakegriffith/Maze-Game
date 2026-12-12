@@ -9,6 +9,7 @@ import { config } from './config.js'
 import { presentPlayers } from './multiplayer.js'
 import * as admin from './admin.js'
 import { FILM_END } from './projector/opening.js'
+import { ENDING, endingLength } from './ending.js'
 
 const root = document.getElementById('backstage')
 
@@ -19,6 +20,7 @@ const S = {
   offset: 0,           // server clock − this laptop's clock
   sel: [],             // selected keys, in the order ticked: p:uid, w:uid, r:roomId
   confirmUntil: 0,     // Reset asks for a second click until then
+  confirmEnding: 0,    // …and so does the ending
   note: '',            // last action's result
   finale: { games: 0, done: 0 },  // recorded games (for the finale)
   bigMaze: { in: 0, out: 0 },     // players in the big maze / reached the hole
@@ -257,9 +259,13 @@ function render() {
     proj.mode === 'title' ? 'The projector shows the title card. Press Play, or Begin on the projector.' :
     proj.mode === 'film'  ? `${proj.paused ? 'Paused' : 'Playing the film'}: ${mmss(proj.t)} of ${mmss(Math.round(FILM_END))}.` :
     proj.mode === 'qr'    ? 'The projector shows the QR code.' :
+    proj.mode === 'ending' ? 'The projector is playing the ending, or is black after it.' :
                             'The projector shows the way back to the light.'
   // Which step is next (highlighted)
-  const step = ses?.open && count.finished > 0 ? 4 : ses?.open ? 3 : (projAlive && proj.mode === 'qr') ? 3 : 2
+  const end = ses?.ending
+  const endFor = end?.at ? (Date.now() + S.offset - end.at) / 1000 : 0
+  const confirmingEnd = Date.now() < S.confirmEnding
+  const step = end ? 5 : everyoneDone ? 5 : ses?.open && count.finished > 0 ? 4 : ses?.open ? 3 : (projAlive && proj.mode === 'qr') ? 3 : 2
   const stepClass = (n) => (n === step ? 'now' : n < step ? 'done' : '')
   const finaleText = `Finale: ${S.finale.done} game${S.finale.done === 1 ? '' : 's'} recorded` +
     (S.finale.games > S.finale.done ? `, ${S.finale.games - S.finale.done} still playing` : '') +
@@ -374,7 +380,13 @@ function render() {
         <div class="step-head"><span class="step-name">Is everyone finished?</span></div>
         <p class="counts"><b>${count.finished}</b> finished <span>·</span> <b>${count.playing}</b> still playing <span>·</span> <b>${count.waiting}</b> waiting</p>
         <p class="status">${everyoneDone ? 'Everyone is finished.' : !ses?.open ? 'The game hasn’t started.' : count.finished ? 'Some people are still going.' : 'No one has finished yet.'}</p>
-        <p class="explain">After Round 3 each person is turned down by The Maze™ and stays on their results; there's no way back in from there. <i>Waiting</i> means they aren't in a group: look in the Lobby below and pair them, or put them in a group. If a group is stuck, use the button on its row under Rooms. For the next audience, press Reset session.</p>
+        <p class="explain">After Round 3 each person is turned down by The Maze™ and stays on their results until you send everyone back in (step 5). <i>Waiting</i> means they aren't in a group: look in the Lobby below and pair them, or put them in a group. If a group is stuck, use the button on its row under Rooms.</p>
+      </li>
+      <li class="${stepClass(5)}">
+        <div class="step-head"><span class="step-name">The ending: back into The Maze</span>
+          ${end ? '' : `<button class="big" data-act="ending">${confirmingEnd ? 'Click again to send everyone in' : 'Send everyone back in'}</button>`}</div>
+        <p class="status">${!end ? 'Not yet.' : endFor < endingLength(ENDING) + 5 ? 'Playing now, on every phone and the projector.' : 'It has played. Every phone and the projector are black, and stay black until you press Reset session (step 1).'}</p>
+        <p class="explain">Takes everyone at once, wherever they are, even in the middle of a maze: about ${Math.round(endingLength(ENDING))} seconds, then black. It can't be stopped once it starts. Only Reset session brings the light back, so wait until phones are put away.</p>
       </li>
       ${!config.battleEnabled ? '' : `<li><div class="step-head"><span class="step-name">Finale</span>${ses?.showFinale
         ? '<button class="big" data-act="hidefinale">Hide finale</button>'
@@ -465,6 +477,11 @@ async function onClick(e) {
         return run('Reset', () => admin.resetSession([...Object.keys(S.lobby.rooms || {}), ...(session()?.final?.roomId ? [session().final.roomId] : [])]))
       }
       S.confirmUntil = Date.now() + config.confirmSeconds * 1000
+      return render()
+    case 'ending':
+      if (session()?.ending) return
+      if (Date.now() < S.confirmEnding) { S.confirmEnding = 0; return run('Send everyone back in', admin.playEnding) }
+      S.confirmEnding = Date.now() + config.confirmSeconds * 1000
       return render()
     case 'letin':  return run('Let in', () => admin.letIn(uid))
     case 'letall': return run('Let everyone in', () => Promise.all(people().holding.map(p => admin.letIn(p.uid))))

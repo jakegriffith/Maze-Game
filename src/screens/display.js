@@ -23,6 +23,7 @@ import { generateMaze } from '../maze.js'
 import { drawTitle, drawFilm, FILM_END, musicLevel } from '../projector/opening.js'
 import { createLobby } from '../projector/lobby.js'
 import { createLight } from '../projector/light.js'
+import { playEnding } from '../ending.js'
 
 // ── Words ─────────────────────────────────────────────────────────────
 
@@ -226,12 +227,31 @@ const COMMANDS = {
   title:   () => setMode('title'),
 }
 window.addEventListener('keydown', (e) => {
-  if (V.mode !== 'film') return
+  if (V.mode !== 'film' || ending) return
   if (e.key === ' ') { COMMANDS.pause(); e.preventDefault() }
   if (e.key === 'ArrowRight') COMMANDS.forward()
   if (e.key === 'ArrowLeft') COMMANDS.back()
 })
 let reportState = () => {}
+
+// The ending (backstage, step 5): the projector walks into the dark with the
+// phones, with the music, and stays black until Reset.
+const endingMusic = new Audio('audio/ending.mp3')
+endingMusic.preload = 'auto'
+let ending = null
+let endingId
+function followEnding(e, now) {
+  const first = endingId === undefined
+  const isNew = !!e?.id && e.id !== endingId
+  endingId = e?.id || null
+  if (!e && ending) { ending.stop(); ending = null; reportState() }
+  if (!isNew || ending) return
+  const late = now - (e.at || 0) > config.endingLateSeconds * 1000
+  if (first && late) return                // left over from earlier: this page was just opened
+  if (V.mode === 'film') setMode('qr')     // so the film and its music don't carry on underneath
+  ending = playEnding(document.body, { big: true, music: endingMusic, black: late })
+  reportState()
+}
 
 const lightOpen = () => !!V.final?.open
 
@@ -273,6 +293,7 @@ async function watchLive() {
     // Start the game from here: once started, let in everyone who scanned
     // before Start (backstage does the same; doing it twice is harmless)
     const admin = await import('../admin.js')
+    const { serverNow } = await import('../multiplayer.js')
     let session = null
     const sweep = () => { if (session?.open) admin.sweepGate(session, people) }
     const update = () => {
@@ -291,6 +312,7 @@ async function watchLive() {
     START.live = true
     onValue(ref(db, 'lobby/session'), (snap) => {
       session = snap.val()
+      followEnding(session?.ending || null, serverNow())
       START.open = !!session?.open
       syncStart()
       sweep()
@@ -312,7 +334,7 @@ async function watchLive() {
     reportState = () => {
       lastReport = performance.now()
       set(ref(db, 'lobby/projector/state'), {
-        mode: lightOpen() ? 'light' : V.mode,
+        mode: ending ? 'ending' : lightOpen() ? 'light' : V.mode,
         t: Math.floor(V.filmT),
         paused: V.paused,
         at: serverTimestamp(),

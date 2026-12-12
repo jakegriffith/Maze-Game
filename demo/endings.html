@@ -99,7 +99,7 @@
     <h2>Words before you go in</h2>
     <div id="before"></div>
     <h2>Words on the way in</h2>
-    <p class="fine" style="margin:0 0 6px">The number is how many seconds into the walk the line appears. Empty a line to leave it out.</p>
+    <p class="fine" style="margin:0 0 6px">The number is how many seconds into the walk the line appears. In A, a line later than “until it’s black” appears in the dark. Empty a line to leave it out.</p>
     <div id="lines"></div>
 
     <div class="low">
@@ -117,6 +117,7 @@
 //   C. You walk yourself in  hold to walk; the light dies; you walk on in the dark
 // The maze itself is drawn by src/darkwalk.js.
 import { createWalk, wordColour } from '../src/darkwalk.js'
+import { playEnding, endingLength, ENDING } from '../src/ending.js'     // A is exactly what the game plays
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
 const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1)
@@ -129,13 +130,7 @@ const ease = (x) => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2
 //   speed    blocks per second
 //   dims     how far through the walk the light starts to die (0–1)
 const ORIGINAL = {
-  A: {
-    before: 8, stand: 1.5, walk: 13, speed: 1.35, dims: 0.35, music: true,
-    label: 'A message from The Maze™',
-    message: ['We’ve reviewed your results.', 'You’ll need to go back into The Maze™.'],
-    button: 'Go back in',
-    lines: [[2.4, 'Welcome back.'], [6, 'This time, you’ll be on your own.'], [9.8, 'Everyone else is.']],
-  },
+  A: JSON.parse(JSON.stringify(ENDING)),
   B: {
     before: 5, stand: 0.6, walk: 8.5, speed: 2.2, dims: 0.5, music: true,
     label: 'A message from The Maze™',
@@ -152,16 +147,16 @@ const ORIGINAL = {
   },
 }
 const ABOUT = {
-  A: 'The walk. “Go back in” presses itself. You’re walked in, round a few corners, while your light shrinks to nothing.',
+  A: 'The walk. The button presses itself. You’re walked in and round one corner while the darkness closes in. The last words come in the dark. This is the one in the game.',
   B: 'The door. The quick one. You’re pulled inside and turned around, and the doorway slides shut on the last of the light.',
   C: 'You walk yourself in. Hold your finger on the screen to walk. The light dies and you’re still walking, in total darkness, until nothing responds.',
 }
 const NAMES = { A: 'A. Walk', B: 'B. Door', C: 'C. Hold' }
 const HOLD_HINT = 'Hold to walk.'
-const BLACK_AFTER = 4            // demo only: seconds of black before the settings come back
+const BLACK_AFTER = 5            // demo only: seconds of black before the settings come back
 
 const copy = (o) => JSON.parse(JSON.stringify(o))
-const KEY = 'maze-endings-1'
+const KEY = 'maze-endings-2'
 let saved = {}
 try { saved = JSON.parse(localStorage.getItem(KEY)) || {} } catch { /* private window */ }
 const S = { version: saved.version || 'A', screen: saved.screen || 'phone', set: Object.assign(copy(ORIGINAL), saved.set) }
@@ -196,6 +191,7 @@ window.addEventListener('resize', size)
 
 const music = new Audio('../audio/ending.mp3')
 music.preload = 'auto'
+let ending = null               // version A, while it plays
 let t0 = null, last = 0, held = 0, holding = false, lineAt = -1, lineTimer = 0
 
 const total = (c) => c.before + c.stand + c.walk
@@ -218,12 +214,21 @@ function play() {
   $('black').style.opacity = 0
   $('paper').classList.add('on')
   music.pause()
+  if (ending) { ending.stop(); ending = null }
+  if (S.version === 'A') {
+    $('paper').classList.remove('on')
+    ending = playEnding(frame, { settings: c, big: S.screen !== 'phone', music: c.music ? music : null, buzz: true })
+    frame.appendChild($('stop'))          // keep the × on top
+    t0 = last = performance.now()
+    return
+  }
   if (c.music) { try { music.currentTime = 0; music.volume = 1; music.play()?.catch(() => {}) } catch { /* no sound */ } }
   t0 = last = performance.now()
 }
 
 function stop() {
   t0 = null
+  if (ending) { ending.stop(); ending = null }
   clearTimeout(lineTimer)
   music.pause()
   document.body.classList.remove('playing')
@@ -247,6 +252,7 @@ function tick(now) {
   const step = S.screen === 'phone' ? 2 : 3
   if (t0 === null) { if (W) walk.draw(ctx, W, H, { s: 0, step }); return }
   const c = cur(), t = (now - t0) / 1000
+  if (ending) { if (t > Math.max(endingLength(c), ...c.lines.filter(l => l[1]).map(l => c.before + c.stand + l[0] + 4)) + BLACK_AFTER) stop(); return }
 
   // 1. the words on paper; the button presses itself
   const n = $('msgs').children.length
@@ -318,7 +324,7 @@ $('play').addEventListener('click', play)
 const SLIDERS = [
   ['before', 'Words before you go in', 3, 15, 0.5, ' s'],
   ['stand', 'Standing at the doorway', 0, 5, 0.5, ' s'],
-  ['walk', 'Going in, until it’s black', 5, 45, 0.5, ' s'],
+  ['walk', 'Going in, until it’s black', 4, 45, 0.5, ' s'],
   ['speed', 'Walking speed', 0.6, 2.6, 0.05, ''],
   ['dims', 'Light starts dying', 0, 0.8, 0.05, '%'],
 ]
