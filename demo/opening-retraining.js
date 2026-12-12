@@ -1,361 +1,756 @@
 // DEMO ONLY: a second opening film, waiting for the team's approval. The real
 // game still plays src/projector/opening.js. Watch both in demo/opening.html.
 //
-// The audience works for the company, and this is their mandatory re-training.
-// Drawn on a 1920×1080 stage, 27 seconds:
-//   0–3 s        training-video title card
-//   3–7 s        the office: rows of dots in cubicles, hopping in time. The
-//                one in the middle (you) is half a beat late.
-//   7–11 s       the hopping stops; everyone shuffles a little away from you
-//   11–17 s      the whole office becomes the maze: the cubicle walls swing
-//                and lock into place, rippling out from yours, everyone still
-//                inside. They fade from sight until you only see yourself.
-//   17–20.4 s    silence. The office again, everyone hopping in time. Your
-//                cubicle is empty; its light clicks off.
-//   20.4–27 s    the end card
+// The audience works for the company, and The Maze™ is their mandatory
+// re-training. Drawn on a 1920×1080 stage, 29 seconds. The shots marked * are
+// taken from the original film:
+//   0–3 s      * darkness, two heartbeats of light, the light floods in
+//   3–6.5 s    * a dot is born, blinks, hops; is picked up…
+//   6.5–11 s   * …and dropped into a chair. The black bars open, the camera
+//                pulls back, and a whole office pops up around it
+//   11–14 s      the office goes still; the neighbours roll their chairs away
+//   14–18 s      the office becomes the maze: the camera rises to look
+//                straight down while partitions and desks swing into place
+//   18–21 s      silence. Everyone fades; the light closes in around you
+//   21–24.5 s  * light again: three friends fall in, the four circle
+//   24.5–29 s  * the circle shrinks into the logo; the end card
 //
-// The office and the maze share one grid: one cubicle = one maze cell = one
-// dot. Same exports as src/projector/opening.js (drawFilm, FILM_END,
-// musicLevel), plus musicTime, so it can be swapped in later.
+// The office and the maze are one scene, seen through one camera (see cam):
+// tilted like a doll's house at first, straight down at the end.
+// Same exports as src/projector/opening.js (drawFilm, FILM_END, musicLevel),
+// plus musicTime, so it can be swapped in later.
 
-import { clamp, seg, io, outBack, hump } from '../src/projector/util.js'
+import { clamp, seg, io, inC, outBack, hump } from '../src/projector/util.js'
 
 // ── Words ─────────────────────────────────────────────────────────────
 
 const WORDS = {
-  title: 'Mandatory Re-training',
-  internal: 'For internal use only.',
   hello: 'Hello, valued employee!',
+  welcome: 'Welcome to The Maze™, your mandatory re-training program.',
   review: 'Your recent review raised some concerns.',
-  enrolled: 'You’ve been enrolled in The Maze™.',
   task: 'Find your friends to complete your training.',
   threat: 'Otherwise, we’ll have to let you go.',
   product: 'The Maze',
   mark: '™',
   tagline: 'Find your friends. Keep your job.',
   fine: 'Attendance is mandatory.',
+  poster: 'SMILE',
+  exit: 'EXIT',
 }
 
 // ── Beats (film seconds: [start, end]) ────────────────────────────────
 
 const B = {
-  card:       [0.2, 3],
-  office:     [3, 11],
-  capHello:   [3.5, 6.8],
-  widen:      [3.6, 5.8],      // from you, out to the whole office
-  hopStops:   7,
-  capReview:  [7.4, 10.9],
-  lean:       [7, 9.6],        // the camera moves in on you
-  shuffle1:   [8.2, 8.6],      // everyone edges away…
-  shuffle2:   [9.3, 9.7],      // …and a little more
-  widen2:     [10.3, 11.5],
-  swing:      [11, 13.2],      // the office becomes the maze
-  capEnrolled:[11.2, 13.9],
-  vanish:     [13.1, 14.1],    // most of the dots fade from sight
-  roll:       [13.5, 16.6],    // the rest roll off down the corridors…
-  vanishLast: [14.7, 15.9],    // …and fade too
-  capTask:    [14.1, 16.9],
-  threat:     [17, 20.4],      // hard cut, silence
-  capThreat:  [17.5, 20.2],
-  lightOff:   18.9,
-  title:      [20.5, 21.2],
-  tagline:    [21.7, 22.4],
-  fine:       [23.3, 24],
-  fadeOut:    [26, 27],
+  glow:       [0.2, 0.7],     // a pinpoint of light in the dark
+  beats:      [0.8, 1.4],     // two quick heartbeats (each a lub-dub)
+  flood:      [1.8, 2.8],     // the light floods the screen
+  born:       [3.0, 3.8],
+  capHello:   [3.4, 6.5],
+  blink:      [4.2, 4.4],
+  hop1:       [4.6, 5.3],     // eager little hops
+  hop2:       [5.35, 5.8],
+  lift:       [5.9, 6.6],     // picked up…
+  drop:       [6.65, 7.0],    // …and dropped into a chair
+  bounce1:    [7.0, 7.5],
+  bounce2:    [7.5, 7.85],
+  popUp:      [6.55, 9.2],    // the office pops up, rippling out from you
+  pullBack:   [7.1, 10.2],    // the camera pulls back
+  letterbox:  [7.1, 8.7],     // the black bars open out
+  capWelcome: [8, 11.1],
+  still:      11,             // everyone stops
+  capReview:  [11.2, 14.1],
+  lean:       [11, 13],       // the camera moves in on you
+  shuffle1:   [11.9, 12.35],  // the neighbours roll their chairs away…
+  shuffle2:   [12.9, 13.35],  // …and a little more
+  rise:       [14, 16.7],     // the camera rises to look straight down
+  swing:      [14, 17],       // the office becomes the maze
+  capTask:    [14.9, 18],
+  fade:       [17.6, 19.2],   // the others fade, one by one
+  dark:       [18, 19.6],     // the light closes in around you
+  capThreat:  [18.9, 21],
+  light:      [21, 21.8],     // …and opens again
+  friendsIn:  [21.2, 21.8],
+  roll:       [21.5, 24.1],   // you roll off; three friends fall in
+  mazeOut:    [23.5, 24.6],
+  toCircle:   [23.5, 25],     // the four circle each other
+  toLogo:     [25.2, 26.4],   // the circle shrinks into the logo
+  title:      [26, 26.7],
+  tagline:    [26.7, 27.3],
+  fine:       [27.3, 27.8],
+  fadeOut:    [28.3, 29],
 }
-export const FILM_END = 27
+export const FILM_END = 29
 
 // The music drops out completely for the threat, and fades at the very end
-export function musicLevel(t) {
-  if (t >= B.threat[0] && t < B.threat[1]) return 0
-  return 1 - seg(t, FILM_END - 0.6, FILM_END)
-}
+export const musicLevel = (t) => (t >= B.dark[0] && t < B.light[0] ? 0 : 1 - seg(t, FILM_END - 0.5, FILM_END))
 // Where in audio/opening.mp3 (made for the 36 s film) to be at film time t:
 // during the silence it skips ahead, so the track's own ending lands on ours
-const TRACK_END = 36
-export const musicTime = (t) => (t < B.threat[1] ? t : t + TRACK_END - FILM_END)
+export const musicTime = (t) => (t < B.light[0] ? t : t + 36 - FILM_END)
 
-// ── The grid: office and maze ─────────────────────────────────────────
+// ── Camera ────────────────────────────────────────────────────────────
+// World units are maze cells: x to the right, y towards us, z up.
 
-const COLS = 13, ROWS = 7, ME = [6, 3]     // you're in the middle
-const CX = 960, CY = 452                   // the middle of the grid on the stage
-const WIDE = 112                           // px per cell with everything in view
-const DOT = 0.42                           // dot size, in cells
-const DESK = 0.62                          // how far a cubicle's side walls reach
-const BEAT = 0.6                           // seconds per hop
-const PAPER = '#f5f0e8', INK = '#111', LIT = '#fffdf8', UNLIT = '#35322e'
-
+const W = 15, D = 8                        // the floor, and the maze, in cells
+const TILT = 46 * Math.PI / 180, TURN = 11 * Math.PI / 180
+const AX = 960
+const cam = { S: 100, x: 0, y: 0, ay: 470, sp: 1, cp: 0, s: 0, c: 1 }
+function aim(S, x, y, ay, k) {             // k: 0 = doll's house … 1 = straight down
+  const p = lerp(TILT, Math.PI / 2, k), q = TURN * (1 - k)
+  Object.assign(cam, { S, x, y, ay, sp: Math.sin(p), cp: Math.cos(p), s: Math.sin(q), c: Math.cos(q) })
+}
 const lerp = (a, b, k) => a + (b - a) * k
-const id = (c, r) => r * COLS + c
-const me = id(...ME)
+const near = (x, y) => x * cam.s + y * cam.c            // bigger = closer to us
+function at3(x, y, z = 0) {
+  const dx = x - cam.x, dy = y - cam.y
+  return [AX + (dx * cam.c - dy * cam.s) * cam.S, cam.ay + ((dx * cam.s + dy * cam.c) * cam.sp - z * cam.cp) * cam.S]
+}
+const sg = (t, k) => seg(t, B[k][0], B[k][1])
 
-function build() {
+// ── Colours ───────────────────────────────────────────────────────────
+
+const INK = [17, 17, 17], PAPER = [245, 240, 232]
+const FLOOR = [232, 225, 212], PANEL = [250, 246, 238], WOOD = [240, 231, 214], WHITE = [255, 253, 248]
+const STEEL = [219, 213, 203], DARK = [52, 49, 45], SEAT = [176, 169, 157], WALL = [251, 248, 241], LEAF = [96, 98, 88]
+const css = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`
+const mix = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]
+const dim = (c, f) => [c[0] * f, c[1] * f, c[2] * f]
+
+// ── Solid shapes ──────────────────────────────────────────────────────
+
+let ctx = null, Z = 1, LW = 1.7            // Z squashes heights (things popping up, sinking)
+
+function poly(pts, fill, line = null, lw = LW) {
+  ctx.beginPath()
+  pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])))
+  ctx.closePath()
+  if (fill) { ctx.fillStyle = fill; ctx.fill() }
+  if (line) { ctx.strokeStyle = line; ctx.lineWidth = lw; ctx.stroke() }
+}
+const rect = (x, y, w, d, ang = 0) => {    // corners of a w × d footprint centred on (x, y)
+  const c = Math.cos(ang), s = Math.sin(ang)
+  return [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([u, v]) => [x + u * c - v * s, y + u * s + v * c])
+}
+// An upright block on that footprint, from z0 to z1. Only the sides facing us are drawn.
+function block(foot, z0, z1, colour, { a = 1, line = INK, lw = LW } = {}) {
+  z0 *= Z; z1 *= Z
+  const mx = foot.reduce((n, p) => n + p[0], 0) / foot.length, my = foot.reduce((n, p) => n + p[1], 0) / foot.length
+  foot.forEach((p, i) => {
+    const q = foot[(i + 1) % foot.length]
+    let nx = q[1] - p[1], ny = p[0] - q[0]
+    const l = Math.hypot(nx, ny) || 1
+    nx /= l; ny /= l
+    if (nx * ((p[0] + q[0]) / 2 - mx) + ny * ((p[1] + q[1]) / 2 - my) < 0) { nx = -nx; ny = -ny }
+    if (nx * cam.s + ny * cam.c <= 0.02 || z1 - z0 < 0.004) return
+    poly([at3(...p, z0), at3(...q, z0), at3(...q, z1), at3(...p, z1)], css(dim(colour, 0.84 + 0.09 * Math.abs(ny)), a), css(line, a), lw)
+  })
+  poly(foot.map(p => at3(...p, z1)), css(colour, a), css(line, a), lw)
+}
+// A flat patch standing on a wall or screen: along the x axis (at y) or the y axis (at x)
+const flatX = (x0, x1, z0, z1, y, fill, line, lw) => poly([at3(x0, y, z0 * Z), at3(x1, y, z0 * Z), at3(x1, y, z1 * Z), at3(x0, y, z1 * Z)], fill, line, lw)
+const flatY = (y0, y1, z0, z1, x, fill, line, lw) => poly([at3(x, y0, z0 * Z), at3(x, y1, z0 * Z), at3(x, y1, z1 * Z), at3(x, y0, z1 * Z)], fill, line, lw)
+function tube(x, y, r, z0, z1, colour, { a = 1, line = INK, top = colour, r1 = r } = {}) {
+  const [cx, b] = at3(x, y, z0 * Z), [, h] = at3(x, y, z1 * Z), S = cam.S
+  ctx.beginPath()
+  ctx.ellipse(cx, b, r * S, r * S * cam.sp, 0, 0, Math.PI)
+  ctx.ellipse(cx, h, r1 * S, r1 * S * cam.sp, 0, Math.PI, 0)
+  ctx.closePath()
+  ctx.fillStyle = css(dim(colour, 0.92), a); ctx.fill()
+  ctx.strokeStyle = css(line, a); ctx.lineWidth = LW; ctx.stroke()
+  ctx.beginPath(); ctx.ellipse(cx, h, r1 * S, r1 * S * cam.sp, 0, 0, Math.PI * 2)
+  ctx.fillStyle = css(top, a); ctx.fill(); ctx.stroke()
+}
+function shadow(foot, a = 0.1, dx = 0.12, dy = 0.1) {
+  poly(foot.map(([x, y]) => at3(x + dx * Z, y + dy * Z)), css(INK, a * clamp(Z, 0, 1)))
+}
+// Words lying on a wall that runs along x
+function wallText(text, x, z, y, size, colour = INK) {
+  const [px, py] = at3(x, y, z * Z), u = cam.S / 100
+  ctx.save()
+  ctx.transform(cam.c * u, cam.s * cam.sp * u, 0, cam.cp * u * Z, px, py)
+  ctx.fillStyle = css(colour); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+  ctx.font = `${size * 100}px Georgia, serif`
+  ctx.fillText(text, 0, 0)
+  ctx.restore()
+}
+
+// ── The office ────────────────────────────────────────────────────────
+
+const PH = 0.6                             // how tall the partitions are
+const office = { panels: [], things: [], people: [] }
+
+// partitions, in pieces about one cell long (each piece becomes a maze wall)
+function partition(x0, y0, x1, y1, glass = false) {
+  const l = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.round(l))
+  for (let i = 0; i < n; i++) {
+    const a = i / n, b = (i + 1) / n
+    office.panels.push({
+      x: lerp(x0, x1, (a + b) / 2), y: lerp(y0, y1, (a + b) / 2), w: l / n, d: glass ? 0.04 : 0.07,
+      h: glass ? 1.0 : PH, ang: x0 === x1 ? Math.PI / 2 : 0, glass, colour: glass ? WHITE : PANEL,
+    })
+  }
+}
+const thing = (x, y, draw) => office.things.push({ x, y, draw })
+const person = (x, y, o = {}) => { const p = { x, y, z: 0, ...o }; office.people.push(p); return p }
+
+const up = (z) => z + 0.32                 // on top of a desk
+// A desk against a wall. face: which side you sit on ('s', 'n', 'e'). Its top
+// and body are one block that later turns into a maze wall; its clutter sinks.
+function desk(x, y, w, face, seed) {
+  const side = face === 'e', d = 0.52
+  const toward = { s: [0, 1], n: [0, -1], e: [1, 0] }[face]
+  office.panels.push({ x, y, w, d, h: 0.32, ang: side ? Math.PI / 2 : 0, colour: WOOD, desk: face })
+  const r = (k) => { const v = Math.sin(seed * 91.7 + k * 37.3) * 4375.5; return v - Math.floor(v) }
+  // u: along the desk, v: towards you
+  const on = (u, v) => (side ? [x + toward[0] * v, y + u] : [x + u, y + toward[1] * v])
+  const foot = (u, v, a, b, turn = 0) => rect(...on(u, v), side ? b : a, side ? a : b, turn)
+  thing(x + toward[0] * 0.02, y + toward[1] * 0.02, () => {
+    const scr = (r(1) - 0.5) * 0.3
+    const parts = [
+      [-0.12, () => {                                          // the computer
+        block(foot(scr, -0.12, 0.2, 0.14), up(0), up(0.03), STEEL)
+        block(foot(scr, -0.13, 0.05, 0.04), up(0.03), up(0.12), STEEL)
+        block(foot(scr, -0.13, 0.5, 0.05), up(0.1), up(0.44), DARK)
+        const [cx, cy] = on(scr, -0.1)
+        if (face === 's') {
+          flatX(cx - 0.215, cx + 0.215, up(0.14), up(0.41), cy, css(WHITE), null)
+          for (let i = 0; i < 3; i++) flatX(cx - 0.17, cx - 0.17 + 0.16 + 0.16 * r(i + 5), up(0.34 - i * 0.07), up(0.355 - i * 0.07), cy, css(STEEL), null)
+        }
+        if (face === 'e') flatY(cy - 0.215, cy + 0.215, up(0.14), up(0.41), cx, css(WHITE), null)
+      }],
+      [0.1, () => {
+        block(foot(scr, 0.12, 0.36, 0.12), up(0), up(0.02), WHITE)                // keyboard
+        block(foot(scr + 0.26, 0.12, 0.06, 0.09), up(0), up(0.025), WHITE)        // mouse
+      }],
+      [0, () => {                                              // paper, a mug
+        const px = scr > 0 ? -w * 0.34 : w * 0.34
+        for (let i = 0; i < 1 + Math.floor(r(2) * 4); i++) block(foot(px, 0.02, 0.24, 0.3, (r(i + 9) - 0.5) * 0.5), up(i * 0.02), up(i * 0.02 + 0.02), WHITE, { lw: 1.1 })
+        if (r(3) > 0.35) { const [mx, my] = on(px > 0 ? -w * 0.4 : w * 0.4, 0.1); tube(mx, my, 0.045, up(0), up(0.1), WHITE, { top: DARK }) }
+      }],
+    ]
+    if (face === 'n') parts.reverse()
+    for (const [, draw] of parts) draw()
+  })
+}
+function chair(x, y, face, p = null) {     // face: the way you face when sitting in it
+  const b = { n: [0, 0.22], s: [0, -0.22], w: [0.22, 0], e: [-0.22, 0] }[face]
+  const it = { x, y, p, draw: () => {
+    const cx = x + (p?.dx || 0), cy = y + (p?.dy || 0)
+    const back = () => block(rect(cx + b[0], cy + b[1], b[0] ? 0.05 : 0.3, b[0] ? 0.3 : 0.05), 0.2, face === 'n' ? 0.34 : 0.44, SEAT)
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.257 + 0.4, [ax, ay] = at3(cx, cy, 0.04 * Z), [bx, by] = at3(cx + 0.19 * Math.cos(a), cy + 0.19 * Math.sin(a), 0.02 * Z)
+      ctx.strokeStyle = css(INK); ctx.lineWidth = LW * 1.4; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke()
+    }
+    tube(cx, cy, 0.025, 0.03, 0.16, DARK)
+    if (face === 's' || face === 'e') back()
+    tube(cx, cy, 0.2, 0.14, 0.19, SEAT)
+    if (p) drawPerson(p)
+    if (face === 'n' || face === 'w') back()
+  } }
+  office.things.push(it)
+  if (p) { p.z = 0.19; p.seated = true }
+  return it
+}
+// A cubicle: partitions on three sides, a desk at the back, someone at work.
+// open: the side you walk in by ('s', 'n' or 'e')
+let seeds = 1
+function cubicle(x0, y0, x1, y1, open, o = {}) {
+  const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, w = x1 - x0, seed = seeds++
+  if (open === 's') desk(mx, y0 + 0.33, w - 0.16, 's', seed)
+  if (open === 'n') desk(mx, y1 - 0.33, w - 0.16, 'n', seed)
+  if (open === 'e') desk(x0 + 0.33, my, y1 - y0 - 0.16, 'e', seed)
+  if (o.empty) return null
+  const [cx, cy, face] = open === 's' ? [mx, y0 + 0.98, 'n'] : open === 'n' ? [mx, y1 - 0.98, 's'] : [x0 + 0.98, my, 'w']
+  const p = person(cx, cy, { act: 'type', ...o })
+  chair(cx, cy, face, p)
+  return p
+}
+
+function plant(x, y, big = 1, dead = false) {
+  thing(x, y, () => {
+    const c = dead ? [150, 140, 118] : LEAF
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4, r = (0.14 + 0.07 * (i % 3)) * big, h = (dead ? 0.36 : 0.62 - 0.1 * (i % 3)) * big
+      const [x0, y0] = at3(x, y, 0.22 * big * Z), [x1, y1] = at3(x + r * Math.cos(a), y + r * Math.sin(a), h * Z), [x2, y2] = at3(x + 1.5 * r * Math.cos(a), y + 1.5 * r * Math.sin(a), (dead ? 0.1 : h * 0.86) * Z)
+      const nx = -(y2 - y0), ny = x2 - x0, l = Math.hypot(nx, ny) || 1, t = 0.055 * big * cam.S
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(x1 + nx / l * t, y1 + ny / l * t, x2, y2); ctx.quadraticCurveTo(x1 - nx / l * t, y1 - ny / l * t, x0, y0)
+      ctx.fillStyle = css(dim(c, 0.9 + 0.12 * (i % 3))); ctx.fill(); ctx.strokeStyle = css(INK); ctx.lineWidth = 1; ctx.stroke()
+    }
+    tube(x, y, 0.11 * big, 0, 0.24 * big, WHITE, { r1: 0.15 * big, top: DARK })
+  })
+}
+function cabinet(x, y) {                   // a filing cabinet against the back wall
+  office.panels.push({ x, y, w: 0.5, d: 0.44, h: 0.82, ang: 0, colour: STEEL, drawers: true })
+}
+
+let ME = null
+function furnish() {
+  // meeting room, behind glass
+  partition(0, 2.9, 2.9, 2.9, true); partition(4, 0, 4, 2.9, true)
+  office.panels.push({ x: 1.95, y: 1.55, w: 2.1, d: 0.8, h: 0.34, ang: 0, colour: WOOD, table: true })
+  thing(1.95, 1.56, () => {
+    block(rect(1.5, 1.5, 0.22, 0.28, 0.2), 0.34, 0.36, WHITE, { lw: 1.1 }); block(rect(2.5, 1.65, 0.22, 0.28, -0.3), 0.34, 0.36, WHITE, { lw: 1.1 })
+    tube(2.0, 1.5, 0.05, 0.34, 0.44, WHITE, { top: DARK })
+  })
+  chair(1.3, 0.85, 's', person(1.3, 0.85, { act: 'meet', wear: 'tie' }))
+  chair(2.6, 0.85, 's', person(2.6, 0.85, { act: 'meet' }))
+  chair(0.55, 1.55, 'e', person(0.55, 1.55, { act: 'meet', wear: 'shades' }))
+  chair(1.6, 2.3, 'n'); chair(2.4, 2.3, 'n', person(2.4, 2.3, { act: 'meet' }))
+
+  // the cubicles in the middle: yours is the near left one
+  partition(5, 2.1, 5, 5.5); partition(7, 2.1, 7, 5.5); partition(9, 2.1, 9, 5.5); partition(5, 3.8, 9, 3.8)
+  cubicle(5, 2.1, 7, 3.8, 'n', { wear: 'tie' }); cubicle(7, 2.1, 9, 3.8, 'n')
+  ME = cubicle(5, 3.8, 7, 5.5, 's', { mine: true, wear: 'badge' }); cubicle(7, 3.8, 9, 5.5, 's', { wear: 'tie' })
+
+  // four more on the right
+  partition(10.5, 1.2, 10.5, 4.6); partition(12.5, 1.2, 12.5, 4.6); partition(14.5, 1.2, 14.5, 4.6); partition(10.5, 2.9, 14.5, 2.9)
+  cubicle(10.5, 1.2, 12.5, 2.9, 'n'); cubicle(12.5, 1.2, 14.5, 2.9, 'n', { wear: 'shades' })
+  cubicle(10.5, 2.9, 12.5, 4.6, 's', { wear: 'tie' }); cubicle(12.5, 2.9, 14.5, 4.6, 's')
+
+  // a row along the front, and two turned sideways on the left
+  partition(9.8, 5.8, 14.6, 5.8); for (const x of [9.8, 11.4, 13, 14.6]) partition(x, 5.8, x, 7.4)
+  cubicle(9.8, 5.8, 11.4, 7.4, 's'); cubicle(11.4, 5.8, 13, 7.4, 's', { wear: 'tie' }); cubicle(13, 5.8, 14.6, 7.4, 's', { empty: true })
+  chair(13.9, 6.95, 'n')
+  partition(0.35, 4.2, 0.35, 7.4); for (const y of [4.2, 5.8, 7.4]) partition(0.35, y, 2.1, y)
+  cubicle(0.35, 4.2, 2.1, 5.8, 'e', { wear: 'shades' }); cubicle(0.35, 5.8, 2.1, 7.4, 'e')
+
+  // along the back wall
+  cabinet(8.25, 0.28); cabinet(8.8, 0.28); cabinet(9.35, 0.28)
+  thing(8.8, 0.3, () => { plantLeaves(8.3, 0.28, 0.82); block(rect(9.3, 0.28, 0.4, 0.34), 0.82, 1.0, WOOD) })
+  thing(6.6, 0.4, () => {                  // the water cooler
+    block(rect(6.6, 0.36, 0.34, 0.32), 0, 0.62, WHITE)
+    flatX(6.5, 6.7, 0.36, 0.5, 0.52, css(STEEL), css(INK), 1.1)
+    tube(6.6, 0.36, 0.09, 0.62, 0.68, [226, 232, 232])
+    tube(6.6, 0.36, 0.15, 0.68, 1.02, [226, 232, 232], { top: [240, 244, 243] })
+  })
+  person(6.0, 0.75, { act: 'chat', wear: 'tie' }); person(7.2, 0.8, { act: 'chat', phase: 0.6 })
+
+  // the copier, and someone waiting for it
+  office.panels.push({ x: 4.0, y: 7.1, w: 0.8, d: 0.6, h: 0.5, ang: 0, colour: WHITE, copier: true })
+  thing(4.0, 7.12, () => {
+    block(rect(3.95, 7.05, 0.62, 0.46), 0.5, 0.6, STEEL); block(rect(4.5, 7.1, 0.24, 0.36), 0.3, 0.33, WHITE, { lw: 1.1 })
+  })
+  person(5.0, 7.25, { act: 'wait' })
+  // and someone crossing the floor with an armful of paper
+  person(0, 0, { act: 'walk', wear: 'papers' })
+
+  plant(14.55, 0.5, 1.15); plant(4.45, 0.45, 1); plant(8.8, 7.4, 1.1, true); plant(0.4, 3.35, 0.9)
+}
+function plantLeaves(x, y, z) {
+  for (let i = 0; i < 7; i++) {
+    const a = i * 0.9, [x0, y0] = at3(x, y, (z + 0.08) * Z), [x1, y1] = at3(x + 0.2 * Math.cos(a), y + 0.1 * Math.sin(a), (z + 0.26 - 0.05 * (i % 2)) * Z)
+    ctx.strokeStyle = css(LEAF); ctx.lineWidth = cam.S * 0.035; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke()
+  }
+  tube(x, y, 0.07, z, z + 0.12, WHITE)
+}
+
+// ── Dots ──────────────────────────────────────────────────────────────
+
+const DOT = 0.42                           // dot size, in cells
+// A dot standing at (x, y, z), squashed from its bottom
+function ball(x, y, z, { sx = 1, sy = 1, lift = 0, alpha = 1, wear = null, wearA = 1 } = {}) {
+  if (alpha <= 0 || sx <= 0) return
+  const d = DOT * cam.S, [gx, gy] = at3(x, y, z), [, cy] = at3(x, y, z + DOT / 2)
+  ctx.save()
+  ctx.globalAlpha = alpha * 0.16
+  ctx.fillStyle = css(INK)
+  ctx.beginPath(); ctx.ellipse(gx + 0.05 * cam.S, gy + 0.02 * cam.S, d * 0.5 * sx, d * 0.5 * cam.sp * 0.8, 0, 0, Math.PI * 2); ctx.fill()
+  ctx.globalAlpha = alpha
+  face(gx, cy + d / 2 - lift, d, sx, sy, wear, wearA)
+  ctx.restore()
+}
+function face(x, bottom, d, sx, sy, wear, wearA = 1) {
+  ctx.save()
+  ctx.translate(x, bottom); ctx.scale(sx, sy); ctx.translate(0, -d / 2)
+  ctx.beginPath(); ctx.arc(0, 0, d / 2, 0, Math.PI * 2); ctx.fillStyle = css(INK); ctx.fill()
+  if (wear) {
+    ctx.globalAlpha *= wearA
+    ctx.fillStyle = ctx.strokeStyle = css(PAPER); ctx.lineWidth = d * 0.035; ctx.lineJoin = 'round'
+    if (wear === 'tie') {
+      ctx.beginPath(); ctx.moveTo(-d * 0.07, d * 0.02); ctx.lineTo(d * 0.07, d * 0.02); ctx.lineTo(d * 0.035, d * 0.11); ctx.lineTo(d * 0.095, d * 0.34); ctx.lineTo(0, d * 0.43); ctx.lineTo(-d * 0.095, d * 0.34); ctx.lineTo(-d * 0.035, d * 0.11); ctx.closePath(); ctx.fill()
+    } else if (wear === 'shades') {
+      ctx.beginPath(); ctx.rect(-d * 0.34, -d * 0.12, d * 0.28, d * 0.18); ctx.rect(d * 0.06, -d * 0.12, d * 0.28, d * 0.18); ctx.moveTo(-d * 0.06, -d * 0.07); ctx.lineTo(d * 0.06, -d * 0.07); ctx.stroke()
+    } else if (wear === 'badge') {           // you: a name badge
+      ctx.save(); ctx.translate(d * 0.13, d * 0.15); ctx.rotate(-0.09)
+      ctx.fillRect(-d * 0.17, -d * 0.11, d * 0.34, d * 0.22)
+      ctx.fillStyle = css(INK); ctx.fillRect(-d * 0.17, -d * 0.11, d * 0.34, d * 0.07)
+      ctx.fillStyle = css(PAPER); ctx.fillRect(-d * 0.1, -d * 0.085, d * 0.2, d * 0.02)
+      ctx.lineWidth = d * 0.018; ctx.strokeRect(-d * 0.17, -d * 0.11, d * 0.34, d * 0.22)
+      ctx.fillStyle = css(INK); ctx.fillRect(-d * 0.11, d * 0.015, d * 0.22, d * 0.028)
+      ctx.restore()
+    } else if (wear === 'papers') {
+      ctx.save(); ctx.translate(0, d * 0.2)
+      for (let i = 0; i < 3; i++) { ctx.fillRect(-d * 0.3, -d * 0.07 * i - d * 0.02, d * 0.6, d * 0.06); ctx.lineWidth = d * 0.02; ctx.strokeStyle = css(INK); ctx.strokeRect(-d * 0.3, -d * 0.07 * i - d * 0.02, d * 0.6, d * 0.06) }
+      ctx.restore()
+    }
+  }
+  ctx.restore()
+}
+function drawPerson(p) { ball(p.x + (p.dx || 0), p.y + (p.dy || 0), p.z * Z, p.look || {}) }
+
+// ── The room itself ───────────────────────────────────────────────────
+
+const HIGH = 1.55
+function room(a, wallH) {                  // a: how solid the office is (1) or how much just a maze (0)
+  const floor = [[0, 0], [W, 0], [W, D], [0, D]]
+  ctx.globalAlpha = 1
+  if (cam.cp > 0.01) block(floor, -0.16, 0, FLOOR, { a })
+  poly(floor.map(p => at3(...p)), css(FLOOR, a))
+  // carpet seams
+  ctx.strokeStyle = css(INK, 0.055 * a); ctx.lineWidth = 1.2; ctx.beginPath()
+  for (let x = 1; x < W; x++) { ctx.moveTo(...at3(x, 0)); ctx.lineTo(...at3(x, D)) }
+  for (let y = 1; y < D; y++) { ctx.moveTo(...at3(0, y)); ctx.lineTo(...at3(W, y)) }
+  ctx.stroke()
+  // daylight from the windows
+  for (const x of [10.2, 11.75, 13.3]) poly([at3(x, 0), at3(x + 1.3, 0), at3(x + 0.5, 2.9), at3(x - 0.8, 2.9)], css([255, 252, 240], 0.55 * a))
+  if (wallH <= 0.01) return
+  const keep = Z
+  Z = wallH
+  // the two far walls, and what's on them
+  poly([at3(0, 0), at3(W, 0), at3(W, 0, HIGH * Z), at3(0, 0, HIGH * Z)], css(WALL), css(INK))
+  poly([at3(0, 0), at3(0, D), at3(0, D, HIGH * Z), at3(0, 0, HIGH * Z)], css(dim(WALL, 0.93)), css(INK))
+  poly([at3(0, 0, HIGH * Z), at3(W, 0, HIGH * Z), at3(W, -0.1, HIGH * Z), at3(-0.1, -0.1, HIGH * Z), at3(-0.1, D, HIGH * Z), at3(0, D, HIGH * Z)], css(WHITE), css(INK))
+  flatX(0, W, 0, 0.07, 0, css(STEEL), css(INK), 1); flatY(0, D, 0, 0.07, 0, css(dim(STEEL, 0.95)), css(INK), 1)
+  for (const x of [10.2, 11.75, 13.3]) {   // windows, blinds half down
+    flatX(x, x + 1.3, 0.5, 1.38, 0, css([255, 254, 250]), css(INK), 2)
+    for (let i = 0; i < 6; i++) flatX(x + 0.03, x + 1.27, 1.31 - i * 0.065, 1.35 - i * 0.065, 0, css(STEEL), css(INK, 0.5), 0.7)
+    flatX(x + 0.63, x + 0.67, 0.5, 0.96, 0, css(WHITE), css(INK), 1)
+    flatX(x - 0.06, x + 1.36, 0.45, 0.5, 0, css(WHITE), css(INK), 1.2)
+  }
+  flatX(5.0, 5.75, 0, 1.15, 0, css(WOOD), css(INK), 2)                 // the door
+  flatX(5.1, 5.65, 0.62, 1.05, 0, css([240, 243, 240]), css(INK), 1.2)
+  { const [x, y] = at3(5.65, 0, 0.5 * Z); ctx.beginPath(); ctx.arc(x, y, 0.035 * cam.S, 0, 7); ctx.fillStyle = css(INK); ctx.fill() }
+  flatX(5.12, 5.63, 1.22, 1.42, 0, css(DARK), css(INK), 1); wallText(WORDS.exit, 5.375, 1.315, 0, 0.15, WHITE)
+  { // the clock
+    const [x, y] = at3(7.55, 0, 1.2 * Z), r = 0.19 * cam.S
+    ctx.save(); ctx.translate(x, y); ctx.scale(1, Math.max(0.05, cam.cp * 1.3 * Z)); ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fillStyle = css(WHITE); ctx.fill(); ctx.lineWidth = 2.2; ctx.strokeStyle = css(INK); ctx.stroke()
+    ctx.beginPath(); ctx.moveTo(0, -r * 0.72); ctx.lineTo(0, 0); ctx.lineTo(-r * 0.5, 0); ctx.stroke(); ctx.restore()
+  }
+  flatX(8.5, 9.6, 1.12, 1.44, 0, css(WHITE), css(INK), 1.8); wallText(WORDS.poster, 9.05, 1.275, 0, 0.22)
+  flatX(1.0, 3.0, 0.62, 1.4, 0, css(WHITE), css(INK), 2)               // the meeting room's screen: a falling chart
+  { ctx.strokeStyle = css(INK); ctx.lineWidth = 3; ctx.beginPath(); [[1.2, 1.2], [1.55, 1.24], [1.9, 1.05], [2.25, 1.08], [2.75, 0.75]].forEach(([x, z], i) => (i ? ctx.lineTo(...at3(x, 0, z * Z)) : ctx.moveTo(...at3(x, 0, z * Z)))); ctx.stroke() }
+  flatY(4.6, 5.6, 0.75, 1.3, 0, css(dim(WOOD, 0.95)), css(INK), 1.6)   // a noticeboard
+  for (const [y, z, s] of [[4.7, 1.0, 0.2], [5.0, 0.85, 0.16], [5.05, 1.08, 0.16], [5.32, 0.9, 0.22]]) flatY(y, y + s, z, z + 0.17, 0, css(WHITE), css(INK), 0.8)
+  Z = keep
+}
+
+function drawPanel(p, q = p, ink = 0, detail = 1) {    // q: where it is now; ink: 0 furniture … 1 a line of the maze
+  const foot = rect(q.x, q.y, q.w, q.d, q.ang)
+  const c = mix(p.colour, INK, ink), a = p.glass ? lerp(0.28, 1, ink) : 1
+  block(foot, 0, q.h, c, { a, line: INK, lw: lerp(p.glass ? 1.4 : LW, 0.6, ink) })
+  if (detail <= 0 || Z < 0.5) return
+  ctx.globalAlpha *= detail
+  if (p.desk === 's') { flatX(q.x - q.w * 0.2, q.x + q.w * 0.26, 0.02, 0.27, q.y + q.d / 2, css(dim(WOOD, 0.62)), css(INK), 1.1); for (const z of [0.1, 0.19]) flatX(q.x + q.w * 0.29, q.x + q.w * 0.46, z, z + 0.004, q.y + q.d / 2, null, css(INK), 1) }
+  if (p.desk === 'e') flatY(q.y - q.w * 0.22, q.y + q.w * 0.22, 0.02, 0.27, q.x + q.d / 2, css(dim(WOOD, 0.58)), css(INK), 1.1)
+  if (p.drawers) for (const z of [0.06, 0.31, 0.56]) { flatX(q.x - 0.2, q.x + 0.2, z, z + 0.2, q.y + q.d / 2, null, css(INK), 1.1); flatX(q.x - 0.06, q.x + 0.06, z + 0.12, z + 0.15, q.y + q.d / 2, css(DARK), null) }
+  if (p.copier) { flatX(q.x - 0.3, q.x + 0.3, 0.06, 0.2, q.y + q.d / 2, null, css(INK), 1.1); flatX(q.x - 0.3, q.x + 0.3, 0.24, 0.38, q.y + q.d / 2, null, css(INK), 1.1) }
+  if (p.glass) { ctx.strokeStyle = css(WHITE, 0.9); ctx.lineWidth = 2; const [a0, b0] = [at3(...foot[3], q.h * 0.3), at3(...foot[2], q.h * 0.75)]; ctx.beginPath(); ctx.moveTo(lerp(a0[0], b0[0], 0.3), lerp(a0[1], b0[1], 0.3)); ctx.lineTo(lerp(a0[0], b0[0], 0.6), lerp(a0[1], b0[1], 0.6)); ctx.stroke() }
+}
+
+furnish()
+
+// ── The maze, and what turns into what ────────────────────────────────
+
+const LINE = 0.024                         // how thick the maze's lines are, in cells
+const GAP = 0.8                            // spacing in the line of friends
+const FRIENDS_AT = [3, 5.2, 7.4]           // where the friends wait along your route
+const maze = (() => {
   let s = 20261214
   const rnd = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
-
-  // the maze (recursive backtracker, like the game's)
-  const n = COLS * ROWS
-  const adj = Array.from({ length: n }, () => [])
-  const seen = new Set([me]), stack = [me]
+  const id = (c, r) => r * W + c, n = W * D, centre = (v) => [(v % W) + 0.5, ((v / W) | 0) + 0.5]
+  const me = id(Math.floor(ME.x), Math.floor(ME.y))
+  const adj = Array.from({ length: n }, () => []), seen = new Set([me]), stack = [me]
   while (stack.length) {
-    const cur = stack[stack.length - 1], c = cur % COLS, r = (cur / COLS) | 0
-    const opts = [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]].filter(([x, y]) => x >= 0 && y >= 0 && x < COLS && y < ROWS && !seen.has(id(x, y)))
+    const cur = stack[stack.length - 1], c = cur % W, r = (cur / W) | 0
+    const opts = [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]].filter(([x, y]) => x >= 0 && y >= 0 && x < W && y < D && !seen.has(id(x, y)))
     if (!opts.length) { stack.pop(); continue }
     const v = id(...opts[Math.floor(rnd() * opts.length)])
     adj[cur].push(v); adj[v].push(cur); seen.add(v); stack.push(v)
   }
+  const walls = []                         // each one cell long: centre and angle
+  for (let x = 0; x < W; x++) for (let y = 0; y <= D; y++)
+    if (y === 0 || y === D || !adj[id(x, y)].includes(id(x, y - 1))) walls.push({ x: x + 0.5, y, ang: 0 })
+  for (let x = 0; x <= W; x++) for (let y = 0; y < D; y++)
+    if (x === 0 || x === W || !adj[id(x, y)].includes(id(x - 1, y))) walls.push({ x, y: y + 0.5, ang: Math.PI / 2 })
 
-  // Walls by name: 'h,x,y' runs right from (x, y); 'v,x,y' runs down from it
-  const office = [], need = []
-  for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) office.push(`h,${x},${y}`)          // each cubicle's back
-    for (let x = 0; x <= COLS; x++) office.push(`v,${x},${y}`)         // and its sides
-  }
-  for (let x = 0; x < COLS; x++) for (let y = 0; y <= ROWS; y++)
-    if (y === 0 || y === ROWS || !adj[id(x, y)].includes(id(x, y - 1))) need.push(`h,${x},${y}`)
-  for (let x = 0; x <= COLS; x++) for (let y = 0; y < ROWS; y++)
-    if (x === 0 || x === COLS || !adj[id(x, y)].includes(id(x - 1, y))) need.push(`v,${x},${y}`)
+  // every partition, desk and cabinet takes the nearest free maze wall
+  const pairs = []
+  office.panels.forEach((p, i) => walls.forEach((w, j) => pairs.push([Math.hypot(p.x - w.x, p.y - w.y), i, j])))
+  pairs.sort((a, b) => a[0] - b[0])
+  const used = new Set()
+  for (const [, i, j] of pairs) if (!office.panels[i].to && !used.has(j)) { office.panels[i].to = walls[j]; used.add(j) }
+  const rising = walls.filter((w, j) => !used.has(j))     // the rest rise out of the floor
 
-  // Which cubicle wall makes which maze wall: a quarter turn about a shared
-  // corner if there's one to spare, otherwise a wall that's already there
-  const parse = (w) => { const [k, x, y] = w.split(','); return [k, +x, +y] }
-  const ends = (w) => { const [k, x, y] = parse(w); return k === 'h' ? [[x, y], [x + 1, y]] : [[x, y], [x, y + 1]] }
-  const touching = {}
-  for (const w of office) for (const e of ends(w)) (touching[e] ||= []).push(w)
-  const options = {}
-  for (const w of need) {
-    const turns = ends(w).flatMap(e => touching[e] || []).filter(o => o[0] !== w[0]).sort(() => rnd() - 0.5)
-    options[w] = office.includes(w) ? [...turns, w] : turns
-  }
-  const usedBy = {}
-  const place = (w, tried) => {
-    for (const o of options[w]) {
-      if (tried.has(o)) continue
-      tried.add(o)
-      if (!usedBy[o] || place(usedBy[o], tried)) { usedBy[o] = w; return true }
-    }
-    return false
-  }
-  const late = need.filter(w => !place(w, new Set()))   // any left over simply draw in
-  const same = (a, b) => a[0] === b[0] && a[1] === b[1]
-  const delayAt = (x, y) => Math.hypot(x - 6.5, y - 3.5) / 7.4        // 0 at you … 1 in the corners
-  const walls = office.map((o) => {
-    const [a, b] = ends(o), side = o[0] === 'v', to = usedBy[o]
-    const w = { a, b, side, delay: delayAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) }
-    if (to === o) return { ...w, kind: 'stay' }
-    if (!to) return { ...w, kind: 'fold' }
-    const t = ends(to)
-    const hinge = [a, b].find(p => t.some(q => same(p, q)))
-    const free = same(hinge, a) ? b : a, goal = t.find(q => !same(hinge, q))
-    const a0 = Math.atan2(free[1] - hinge[1], free[0] - hinge[0])
-    let turn = Math.atan2(goal[1] - hinge[1], goal[0] - hinge[0]) - a0
-    if (turn > Math.PI) turn -= 2 * Math.PI
-    if (turn < -Math.PI) turn += 2 * Math.PI
-    return { ...w, kind: 'swing', hinge, a0, turn }
-  })
-  for (const w of late) { const [a, b] = ends(w); walls.push({ a, b, kind: 'draw', delay: delayAt(a[0], a[1]) }) }
-
-  // Who rolls off down a corridor: you, and a few others with room to move
-  // (nobody's path touches anyone else's)
-  const taken = new Set(), paths = {}
-  const wander = (from, want) => {
-    const path = [from], been = new Set(path)
-    while (path.length <= want) {
-      const next = adj[path[path.length - 1]].filter(v => !been.has(v) && !taken.has(v))
-      if (!next.length) break
-      const v = next[Math.floor(rnd() * next.length)]
-      been.add(v); path.push(v)
-    }
-    if (path.length < 4) return false
-    path.forEach(v => taken.add(v))
-    paths[from] = path.map(v => [(v % COLS) + 0.5, ((v / COLS) | 0) + 0.5])
-    return true
-  }
-  wander(me, 5)
-  for (let k = 0; k < 400 && Object.keys(paths).length < 14; k++) {
-    const v = Math.floor(rnd() * n)
-    if (!taken.has(v)) wander(v, 4)
+  // everyone steps into the nearest free cell
+  const cells = new Set([me])
+  ME.cell = centre(me)
+  for (const p of office.people) {
+    if (p === ME) continue
+    const [x, y] = p.act === 'walk' ? walkAt(99) : [p.x, p.y]
+    let best = null
+    for (let v = 0; v < n; v++) if (!cells.has(v)) { const [a, b] = centre(v), l = Math.hypot(a - x, b - y); if (!best || l < best[0]) best = [l, v] }
+    cells.add(best[1]); p.cell = centre(best[1]); p.luck = rnd()
   }
 
-  const dots = []
-  for (let v = 0; v < n; v++) {
-    const c = v % COLS, r = (v / COLS) | 0
-    const dx = c - ME[0], dy = r - ME[1], d = Math.hypot(dx, dy)
-    dots.push({ v, x: c + 0.5, y: r + 0.5, mine: v === me, path: paths[v], luck: rnd(),
-      away: d ? [dx / d, dy / d] : [0, 0], far: d, delay: delayAt(c + 0.5, r + 0.5) })
-  }
-  return { walls, dots }
+  // your way through it, to your friends
+  const prev = Array(n).fill(-1), dist = Array(n).fill(-1), q = [me]
+  dist[me] = 0
+  while (q.length) { const u = q.shift(); for (const v of adj[u]) if (dist[v] < 0) { dist[v] = dist[u] + 1; prev[v] = u; q.push(v) } }
+  let goal = me
+  for (let v = 0; v < n; v++) if (Math.abs(dist[v] - 10) < Math.abs(dist[goal] - 10)) goal = v
+  const path = []
+  for (let v = goal; v >= 0; v = prev[v]) path.unshift(centre(v))
+  return { rising, path }
+})()
+
+// ── Movement ──────────────────────────────────────────────────────────
+
+function along(p, k) {
+  k = clamp(k, 0, p.length - 1)
+  const i = Math.floor(k), j = Math.min(i + 1, p.length - 1), f = k - i
+  return [lerp(p[i][0], p[j][0], f), lerp(p[i][1], p[j][1], f)]
 }
-let G = null
-const grid = () => (G || (G = build()))
-
-// ── Drawing ───────────────────────────────────────────────────────────
-
-const clear = (ctx) => { ctx.globalAlpha = 1; ctx.fillStyle = PAPER; ctx.fillRect(-2000, -2000, 6000, 6000) }
-
-// A dot resting on the floor, squashed from its bottom; yours has a thin ring
-function dot(ctx, x, y, d, sx, sy, alpha, lift, mine) {
-  if (alpha <= 0) return
-  ctx.save()
-  ctx.globalAlpha = alpha
-  ctx.translate(x, y + d / 2 - lift)
-  ctx.scale(sx, sy)
-  ctx.fillStyle = INK
-  ctx.beginPath(); ctx.arc(0, -d / 2, d / 2, 0, Math.PI * 2); ctx.fill()
-  if (mine) {
-    ctx.lineWidth = d * 0.05; ctx.strokeStyle = INK
-    ctx.beginPath(); ctx.arc(0, -d / 2, d * 0.64, 0, Math.PI * 2); ctx.stroke()
-  }
-  ctx.restore()
-}
-
-// One hop: crouch, up, land (h = height 0–1, sq = squash + / stretch −)
-function hop(p) {
+const logLerp = (a, b, k) => Math.exp(lerp(Math.log(a), Math.log(b), k))
+// One hop: crouch, up, land. h = height 0–1, sq = squash (+) / stretch (−)
+function hop(t, a, b) {
+  const p = (t - a) / (b - a)
   if (p <= 0 || p >= 1) return { h: 0, sq: 0 }
   if (p < 0.22) return { h: 0, sq: Math.sin(Math.PI * p / 0.22) }
   if (p < 0.72) { const q = Math.sin(Math.PI * (p - 0.22) / 0.5); return { h: q, sq: -0.35 * q } }
   return { h: 0, sq: 0.8 * Math.sin(Math.PI * (p - 0.72) / 0.28) }
 }
-// everyone hops on the beat; you're half a beat late. Stops after `until`.
-function beatHop(t, from, until, late) {
-  const u = t - from - (late ? BEAT / 2 : 0), n = Math.floor(u / BEAT)
-  if (u < 0 || from + (n + 1) * BEAT > until + 0.01) return { h: 0, sq: 0 }
-  return hop((u - n * BEAT) / (BEAT * 0.92))
+// hops every `period`, but only ones that end before everyone goes still
+function hopEvery(t, period, dur, phase, until = Infinity) {
+  const n = Math.floor((t - phase) / period), a = phase + n * period
+  return a + dur > until ? { h: 0, sq: 0 } : hop(t, a, a + dur)
 }
 
-// how far each wall, or dot, is through the change (0 office … 1 maze)
-const changed = (t, delay) => seg(t, B.swing[0] + delay * 1.1, B.swing[0] + delay * 1.1 + 1.1)
+const far = (x, y) => Math.hypot(x - ME.x, y - ME.y)
+// 0 = not there yet … 1 = standing (with a little overshoot)
+const popped = (t, x, y) => { const a = B.popUp[0] + far(x, y) * 0.22; return outBack(seg(t, a, a + 0.55)) }
+// 0 = office … 1 = maze, sweeping out from you
+const changed = (t, x, y) => { const a = B.swing[0] + far(x, y) * 0.14; return seg(t, a, a + 1.6) }
 
-function drawWalls(ctx, t, X, Y, S) {
-  ctx.strokeStyle = INK; ctx.lineWidth = 2.5 * Math.pow(S / WIDE, 0.5); ctx.lineCap = 'square'
-  ctx.beginPath()
-  const line = (x0, y0, x1, y1) => { ctx.moveTo(X(x0), Y(y0)); ctx.lineTo(X(x1), Y(y1)) }
-  for (const w of grid().walls) {
-    const k = changed(t, w.delay), { a, b } = w
-    const reach = w.side ? lerp(DESK, 1, io(seg(k, 0, 0.25))) : 1
-    const tip = [lerp(a[0], b[0], reach), lerp(a[1], b[1], reach)]
-    if (w.kind === 'stay') line(...a, ...tip)
-    else if (w.kind === 'fold') {                       // slides back into its corner
-      const f = io(seg(k, 0.15, 0.8)), l = (w.side ? DESK : 1) * (1 - f)
-      if (l > 0.01) line(...a, lerp(a[0], b[0], l), lerp(a[1], b[1], l))
-    } else if (w.kind === 'draw') {
-      const l = io(seg(k, 0.3, 1))
-      if (l > 0.01) line(...a, lerp(a[0], b[0], l), lerp(a[1], b[1], l))
-    } else if (k < 0.25) line(...a, ...tip)
-    else {                                              // a quarter turn, locking with a tiny overshoot
-      const ang = w.a0 + w.turn * lerp(io(seg(k, 0.25, 0.9)), outBack(seg(k, 0.25, 0.95)), 0.3)
-      line(...w.hinge, w.hinge[0] + Math.cos(ang), w.hinge[1] + Math.sin(ang))
+function walkAt(t) {
+  const path = [[9.75, 1.1], [9.75, 2.6], [9.75, 4.1], [9.65, 5.3], [9.0, 6.3], [7.9, 6.5]]
+  return along(path, 5 * seg(t, B.popUp[1] - 1.8, B.still))
+}
+
+// where everyone is, and how they're holding themselves, at time t
+function pose(p, t) {
+  if (p.act === 'walk') [p.x, p.y] = walkAt(t)
+  const i = office.people.indexOf(p), r = (i * 0.37) % 1
+  let h = { h: 0, sq: 0 }, hgt = 0.1
+  if (p.act === 'type') h = hopEvery(t, 0.42 + 0.1 * r, 0.3, r, B.still)
+  if (p.act === 'walk') { h = hopEvery(t, 0.4, 0.38, 0.1, B.still); hgt = 0.14 }
+  if (p.act === 'chat') { h = hopEvery(t, 1.2, 0.5, p.phase || 0, B.still); hgt = 0.2 }
+  if (p.act === 'meet') { h = hopEvery(t, 1.9, 0.5, r * 1.9, B.still); hgt = 0.16 }
+  if (p.act === 'wait') h = hopEvery(t, 0.8, 0.36, 0, B.still)
+  // edging away from you
+  const d = far(p.x, p.y) || 1, late = r * 0.16
+  const step = (io(seg(t, B.shuffle1[0] + late, B.shuffle1[1] + late)) + io(seg(t, B.shuffle2[0] + late, B.shuffle2[1] + late))) / 2
+  const shove = 0.5 * step * clamp(1.5 - d / 5, 0, 1)
+  const k = changed(t, p.x, p.y), go = io(seg(k, 0.1, 0.75))
+  p.dx = lerp((p.x - ME.x) / d * shove, p.cell[0] - p.x, go)
+  p.dy = lerp((p.y - ME.y) / d * shove, p.cell[1] - p.y, go)
+  p.gone = k
+  const a = lerp(B.fade[0], B.fade[1] - 0.5, p.luck)
+  const start = hop(k, 0.1, 0.6)           // a startled jump as the walls sweep past
+  const sq = h.sq * (k > 0 ? 0 : 1) + start.sq
+  p.look = { sx: 1 + 0.16 * sq, sy: 1 - 0.16 * sq, lift: (k > 0 ? start.h * 0.2 : h.h * hgt) * cam.S,
+    alpha: 1 - io(seg(t, a, a + 0.5)), wear: p.wear }
+}
+
+// ── The film ──────────────────────────────────────────────────────────
+
+// where your line of friends has got to, and where the camera looks
+const leadAt = (t) => io(sg(t, 'roll')) * (maze.path.length - 1 - GAP * 3)
+function followPoint(t) {
+  let x = 0, y = 0, n = 0
+  for (let d = -0.6; d <= 0.61; d += 0.2) { const [a, b] = along(maze.path, leadAt(t + d) + GAP * 1.5); x += a; y += b; n++ }
+  return [x / n, y / n]
+}
+// the circle's angle: quick and smooth, then settling as it becomes the logo
+function circleAngle(t) {
+  const w = 2.6, a = B.toLogo[0], tau = 0.7
+  if (t < a) return w * t
+  return w * a + 0.8 * (t - a) + (w - 0.8) * tau * (1 - Math.exp(-(t - a) / tau))
+}
+
+function camera(t) {
+  const back = io(sg(t, 'pullBack')), rise = io(sg(t, 'rise'))
+  const z = ME.z + DOT / 2, S0 = 290
+  // close on you → the whole office → a little closer → the whole maze, from above
+  let S = logLerp(S0, 100, back), x = lerp(ME.x, W / 2, back), y = lerp(ME.y, D / 2, back)
+  let ay = lerp(470 + z * Math.cos(TILT) * S0, 520, back)
+  const lean = io(sg(t, 'lean')) * (1 - rise)
+  S = lerp(S, 205, lean); x = lerp(x, ME.x + 0.15, lean); y = lerp(y, ME.y - 0.35, lean); ay = lerp(ay, 480, lean)
+  S = lerp(S, 108, rise); ay = lerp(ay, 466, rise)
+  // the threat: slowly in on you; then following you to your friends
+  const push = io(seg(t, B.dark[0] - 0.4, B.light[0]))
+  let tx = ME.cell[0], ty = ME.cell[1]
+  const f = io(seg(t, B.light[0], B.light[0] + 1.6))
+  if (f > 0) { const [a, b] = followPoint(t); tx = lerp(tx, a, f); ty = lerp(ty, b, f) }
+  aim(lerp(S, 128, push), lerp(x, tx, push), lerp(y, ty, push), ay, rise)
+}
+
+function drawScene(t) {
+  const solid = io(seg(t, B.popUp[0] + 0.1, B.popUp[0] + 1.3)) * (1 - io(seg(t, B.rise[0] + 0.5, B.rise[1])))
+  const wallH = outBack(seg(t, 7.7, 8.5)) * (1 - io(seg(t, B.rise[0] + 0.2, B.rise[1] - 0.7)))
+  const gone = io(sg(t, 'mazeOut'))
+  ctx.globalAlpha = 1 - gone
+  Z = 1
+  room(solid, wallH)
+  ctx.globalAlpha = 1 - gone
+  const list = []
+  const locked = []                        // finished maze walls: one clean drawing, no joins
+  const flat = cam.cp < 0.004
+  for (const p of office.panels) {
+    const up = popped(t, p.x, p.y)
+    if (up <= 0) continue
+    const k = changed(t, p.x, p.y)
+    if (k <= 0) {
+      Z = up; shadow(rect(p.x, p.y, p.w, p.d, p.ang), 0.09 * solid)
+      list.push([near(p.x, p.y), up, clamp(up * 2.5, 0, 1), () => drawPanel(p)])
+      continue
     }
+    if (k >= 1 && flat) { locked.push(p.to); continue }
+    // swing and slide into place, locking with a tiny overshoot
+    const m = lerp(io(seg(k, 0.12, 0.8)), outBack(seg(k, 0.12, 0.85)), 0.25), thin = io(seg(k, 0.3, 0.95))
+    const q = { x: lerp(p.x, p.to.x, m), y: lerp(p.y, p.to.y, m), ang: lerp(p.ang, p.to.ang, m),
+      w: lerp(p.w, 1 + LINE, io(seg(k, 0.12, 0.8))), d: lerp(p.d, LINE, thin), h: lerp(p.h, 0.45, io(k)) }
+    list.push([near(q.x, q.y), 1, 1, () => drawPanel(p, q, io(seg(k, 0.5, 1)), 1 - seg(k, 0, 0.12))])
   }
-  ctx.stroke()
+  for (const w of maze.rising) {
+    const k = changed(t, w.x, w.y), h = io(seg(k, 0.3, 0.9))
+    if (k >= 1 && flat) locked.push(w)
+    else if (h > 0) list.push([near(w.x, w.y), h, 1, () => block(rect(w.x, w.y, 1 + LINE, lerp(0.07, LINE, h), w.ang), 0, 0.45, mix(PANEL, INK, io(seg(k, 0.5, 1))), { lw: lerp(LW, 0.6, h) })])
+  }
+  for (const o of office.things) {
+    const x = o.x + (o.p?.dx || 0), y = o.y + (o.p?.dy || 0)
+    const k = changed(t, o.x, o.y), up = popped(t, o.x, o.y) * (1 - io(seg(k, 0, 0.45)))
+    if (up > 0.01) list.push([near(x, y) + (o.p ? 0.01 : 0), up, k > 0 ? 1 - seg(k, 0.2, 0.45) : clamp(up * 2.5, 0, 1), o.draw])
+    else if (o.p && k > 0) o.p.loose = true
+  }
+  for (const p of office.people) {
+    const there = p.act === 'walk' ? clamp(popped(t, ...walkAt(0)), 0, 1) : clamp(popped(t, p.x, p.y), 0, 1)
+    if (!p.mine && there < 1) { p.look.sx *= there; p.look.sy *= there }
+    if (p.seated && !p.loose && !(p.mine && popped(t, p.x, p.y) <= 0.01)) continue
+    if (p.mine && t > B.roll[0]) continue
+    list.push([near(p.x + p.dx, p.y + p.dy), p.mine && !p.loose ? 1 : 0, 1, () => drawPerson(p)])
+  }
+  list.sort((a, b) => a[0] - b[0])
+  ctx.strokeStyle = css(INK); ctx.lineWidth = 0.029 * cam.S; ctx.lineCap = 'square'; ctx.beginPath()
+  for (const w of locked) {
+    const u = w.ang ? 0 : 0.5, v = w.ang ? 0.5 : 0
+    ctx.moveTo(...at3(w.x - u, w.y - v)); ctx.lineTo(...at3(w.x + u, w.y + v))
+  }
+  ctx.stroke(); ctx.lineCap = 'round'
+  for (const [, z, a, draw] of list) { Z = z; ctx.globalAlpha = a * (1 - gone); draw() }
+  Z = 1; ctx.globalAlpha = 1
 }
 
-function along(path, k) {
-  k = clamp(k, 0, path.length - 1)
-  const i = Math.min(Math.floor(k), path.length - 2), f = k - i
-  return [lerp(path[i][0], path[i + 1][0], f), lerp(path[i][1], path[i + 1][1], f)]
+// you: born, blinking, hopping, dropped into a chair, and everything after
+function poseMe(t) {
+  let sx = 1, sy = 1, lift = 0
+  if (t > B.born[1] && t < B.lift[0]) { const b = 1 + 0.045 * Math.sin(2 * Math.PI * (t - B.born[1]) / 2.6); sx *= b; sy *= b }
+  sy *= 1 - 0.85 * (hump(t, ...B.blink) + hump(t, 13.75, 13.92) + hump(t, 20.2, 20.36))
+  const busy = t < B.still ? hopEvery(t, 0.46, 0.32, 8, B.still) : { h: 0, sq: 0 }
+  const jump = hop(changed(t, ME.x, ME.y), 0.1, 0.6)
+  const all = [['hop1', 0.4], ['hop2', 0.22], ['bounce1', 0.24], ['bounce2', 0.09]].map(([k, g]) => [hop(t, ...B[k]), g])
+  for (const [h, g] of [...all, [t > 8 ? busy : { h: 0, sq: 0 }, 0.09], [jump, 0.2]]) { sx *= 1 + 0.2 * h.sq; sy *= 1 - 0.22 * h.sq; lift += h.h * g * cam.S }
+  const up = io(sg(t, 'lift')) - inC(sg(t, 'drop'))
+  lift += 0.5 * up * cam.S; sx *= 1 + 0.12 * up; sy *= 1 + 0.12 * up
+  const born = t < B.born[0] ? 0 : outBack(sg(t, 'born'))
+  const go = io(seg(changed(t, ME.x, ME.y), 0.1, 0.75))
+  ME.dx = (ME.cell[0] - ME.x) * go; ME.dy = (ME.cell[1] - ME.y) * go
+  ME.look = { sx: sx * born, sy: sy * born, lift, wear: 'badge', wearA: io(seg(t, B.drop[1], B.drop[1] + 0.5)) }
 }
 
-// The office, and the maze it turns into (3–17 s): one unbroken shot
-function shotOffice(ctx, t) {
-  let S = lerp(330, WIDE, io(seg(t, ...B.widen)))
-  S = lerp(S, 172, io(seg(t, ...B.lean)))
-  S = lerp(S, WIDE, io(seg(t, ...B.widen2)))
-  const X = (x) => CX + (x - 6.5) * S, Y = (y) => CY + (y - 3.5) * S
+// you and three friends: the line, the circle, the logo
+function drawFriends(t) {
+  const circ = io(sg(t, 'toCircle')), logo = io(sg(t, 'toLogo')), fade = 1 - io(sg(t, 'fadeOut'))
+  const cy = lerp(490, 300, logo), R = lerp(175, 54, logo), cd = lerp(50, 28, logo), d0 = DOT * cam.S, lead = leadAt(t)
+  const place = (k, j) => {
+    const [x, y] = at3(...along(maze.path, k)), a = circleAngle(t) - j * Math.PI / 2
+    return [lerp(x, 960 + R * Math.cos(a), circ), lerp(y, cy + R * Math.sin(a), circ), lerp(d0, cd, circ)]
+  }
+  const h = hopEvery(t, 0.62, 0.55, 0.05), q = h.sq * (1 - circ)
+  FRIENDS_AT.forEach((p, j) => {
+    const [x, y, d] = place(Math.max(p, lead + GAP * (j + 1)), j + 1)
+    ctx.globalAlpha = io(sg(t, 'friendsIn')) * fade
+    face(x, y + d / 2 - h.h * 0.2 * cam.S * (1 - circ), d, 1 + 0.2 * q, 1 - 0.2 * q, null)
+  })
+  if (t > B.roll[0]) { const [x, y, d] = place(lead, 0); ctx.globalAlpha = fade; face(x, y + d / 2, d, 1, 1, 'badge', 1 - circ) }
+  ctx.globalAlpha = 1
+}
 
-  // every cubicle has its light on; the lights go as the walls move
-  for (const d of grid().dots) {
-    const a = 1 - io(seg(changed(t, d.delay), 0, 0.6))
-    if (a <= 0) continue
-    ctx.globalAlpha = a; ctx.fillStyle = LIT
-    ctx.fillRect(X(d.x - 0.5), Y(d.y - 0.5), S + 0.5, S * DESK)
+function disc(x, y, r, a) { ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(x, y, Math.max(0, r), 0, Math.PI * 2); ctx.fillStyle = css(PAPER); ctx.fill(); ctx.globalAlpha = 1 }
+const NIGHT = [13, 12, 11]
+const cover = (c, a = 1) => { ctx.fillStyle = css(c, a); ctx.fillRect(-2000, -2000, 6000, 6000) }
+
+// the threat: the light draws in to a small warm pool around you, then opens
+function closeIn(t) {
+  const shut = io(sg(t, 'dark')), open = inC(sg(t, 'light'))
+  if (shut <= 0 || open >= 1) return
+  const [x, y] = at3(ME.cell[0], ME.cell[1])
+  const r = logLerp(1500, 120, shut) * (t < B.light[0] ? 1 + 0.03 * Math.sin(t * 5) : 1) + 2200 * open
+  const g = ctx.createRadialGradient(x, y, r * 0.45, x, y, r * 1.5)
+  const a = Math.min(1, shut * 2.5)
+  g.addColorStop(0, css(NIGHT, 0)); g.addColorStop(0.35, css(NIGHT, 0.55 * a)); g.addColorStop(1, css(NIGHT, a))
+  ctx.fillStyle = g; ctx.fillRect(-2000, -2000, 6000, 6000)
+}
+
+const CAPTIONS = [['hello', 'capHello', 950], ['welcome', 'capWelcome', 1004], ['review', 'capReview', 1004], ['task', 'capTask', 1004], ['threat', 'capThreat', 900, true]]
+function captions(t) {
+  for (const [w, k, y, night] of CAPTIONS) {
+    const [a, b] = B[k], alpha = Math.min(io(seg(t, a, a + 0.6)), 1 - io(seg(t, b - 0.5, b)))
+    if (alpha <= 0) continue
+    ctx.font = '52px Georgia, serif'; ctx.textAlign = 'center'; ctx.globalAlpha = alpha
+    if (!night) { const l = ctx.measureText(WORDS[w]).width; ctx.fillStyle = css(PAPER); ctx.fillRect(960 - l / 2 - 36, y - 54, l + 72, 80) }
+    ctx.fillStyle = css(night ? PAPER : INK)
+    ctx.fillText(WORDS[w], 960, y)
   }
   ctx.globalAlpha = 1
-  drawWalls(ctx, t, X, Y, S)
-
-  const rollK = io(seg(t, ...B.roll))
-  for (const d of grid().dots) {
-    // hop in time; then startled into one hop as the walls sweep past
-    const k = changed(t, d.delay)
-    const h = t < B.hopStops + BEAT ? beatHop(t, B.office[0], B.hopStops, d.mine) : hop(seg(k, 0.15, 0.8))
-    // edging away from you, in two quick shuffles (back to the middle as the walls move)
-    const step = (io(seg(t, B.shuffle1[0] + d.luck * 0.15, B.shuffle1[1] + d.luck * 0.15)) +
-                  io(seg(t, B.shuffle2[0] + d.luck * 0.15, B.shuffle2[1] + d.luck * 0.15))) / 2
-    const shove = d.mine ? 0 : 0.25 * step * Math.max(0.35, 1 - d.far / 9) * (1 - io(seg(k, 0.15, 0.8)))
-    let x = d.x + d.away[0] * shove, y = d.y + d.away[1] * shove
-    if (d.path) [x, y] = along(d.path, rollK * (d.path.length - 1))
-    const [va, vb] = d.path ? B.vanishLast : B.vanish
-    const start = lerp(va, vb - 0.4, d.luck)
-    const alpha = d.mine ? 1 : 1 - io(seg(t, start, start + 0.4))
-    const blink = d.mine ? 0.85 * (hump(t, 10, 10.2) + hump(t, 16.65, 16.85)) : 0
-    dot(ctx, X(x), Y(y), DOT * S, 1 + 0.2 * h.sq, (1 - 0.2 * h.sq) * (1 - blink), alpha, h.h * 0.24 * S, d.mine)
-  }
 }
 
-// The office without you (17–20.4 s). Nobody reacts.
-function shotEmpty(ctx, t) {
-  const S = lerp(176, 188, seg(t, ...B.threat))
-  const X = (x) => CX + (x - 6.5) * S, Y = (y) => CY + (y - 3.5) * S
-  for (const d of grid().dots) {
-    ctx.fillStyle = d.mine && t >= B.lightOff ? UNLIT : LIT
-    ctx.fillRect(X(d.x - 0.5), Y(d.y - 0.5), S + 0.5, S * DESK)
-  }
-  drawWalls(ctx, 0, X, Y, S)
-  const h = beatHop(t, B.threat[0], 99, false)
-  for (const d of grid().dots) if (!d.mine) dot(ctx, X(d.x), Y(d.y), DOT * S, 1 + 0.2 * h.sq, 1 - 0.2 * h.sq, 1, h.h * 0.24 * S, false)
-}
-
-function centred(ctx, text, y, font, alpha, colour = INK) {
-  if (alpha <= 0) return
-  ctx.globalAlpha = alpha; ctx.fillStyle = colour; ctx.textAlign = 'center'; ctx.font = font
-  ctx.fillText(text, 960, y)
-  ctx.globalAlpha = 1
-}
-
-function shotCard(ctx, t) {
-  const a = io(seg(t, B.card[0], B.card[0] + 0.6))
-  ctx.globalAlpha = a; ctx.strokeStyle = INK; ctx.lineWidth = 2
-  ctx.strokeRect(120, 90, 1680, 900); ctx.strokeRect(134, 104, 1652, 872)
-  centred(ctx, WORDS.title, 565, '128px Georgia, serif', a)
-  centred(ctx, WORDS.internal, 920, 'italic 34px Georgia, serif', io(seg(t, 0.9, 1.5)), '#555')
-}
-
-function shotEnd(ctx, t) {
-  const out = 1 - io(seg(t, ...B.fadeOut))
-  const k = seg(t, ...B.title), pop = 0.85 + 0.15 * outBack(k)
-  ctx.save()
-  ctx.translate(960, 500); ctx.scale(pop, pop)
-  ctx.globalAlpha = io(k) * out; ctx.fillStyle = INK; ctx.textAlign = 'center'
-  ctx.font = '170px Georgia, serif'
+function card(t) {
+  const fade = 1 - io(sg(t, 'fadeOut')), a = io(sg(t, 'title')) * fade
+  if (a <= 0) return
+  const pop = 0.85 + 0.15 * outBack(sg(t, 'title'))
+  ctx.save(); ctx.globalAlpha = a; ctx.translate(960, 540); ctx.scale(pop, pop)
+  ctx.fillStyle = css(INK); ctx.textAlign = 'center'; ctx.font = '150px Georgia, serif'
   const w = ctx.measureText(WORDS.product).width
   ctx.fillText(WORDS.product, 0, 0)
-  ctx.font = '60px Georgia, serif'; ctx.textAlign = 'left'
-  ctx.fillText(WORDS.mark, w / 2 + 6, -80)
+  ctx.font = '54px Georgia, serif'; ctx.textAlign = 'left'; ctx.fillText(WORDS.mark, w / 2 + 6, -70)
   ctx.restore()
-  centred(ctx, WORDS.tagline, 645, 'italic 60px Georgia, serif', io(seg(t, ...B.tagline)) * out)
-  centred(ctx, WORDS.fine, 990, '30px Georgia, serif', io(seg(t, ...B.fine)) * out, '#6b655c')
-}
-
-const CAPTIONS = [['hello', 'capHello'], ['review', 'capReview'], ['enrolled', 'capEnrolled'], ['task', 'capTask'], ['threat', 'capThreat']]
-function captions(ctx, t) {
-  for (const [w, k] of CAPTIONS) {
-    const [a, b] = B[k], alpha = Math.min(io(seg(t, a, a + 0.5)), 1 - io(seg(t, b - 0.4, b)))
-    if (alpha <= 0) continue
-    ctx.font = '60px Georgia, serif'
-    const width = ctx.measureText(WORDS[w]).width
-    ctx.globalAlpha = alpha; ctx.fillStyle = PAPER
-    ctx.fillRect(960 - width / 2 - 44, 885, width + 88, 106)
-    centred(ctx, WORDS[w], 958, '60px Georgia, serif', alpha)
-  }
+  ctx.textAlign = 'center'; ctx.fillStyle = css(INK)
+  ctx.globalAlpha = io(sg(t, 'tagline')) * fade; ctx.font = 'italic 56px Georgia, serif'; ctx.fillText(WORDS.tagline, 960, 660)
+  ctx.globalAlpha = io(sg(t, 'fine')) * fade; ctx.fillStyle = '#6b655c'; ctx.font = '28px Georgia, serif'; ctx.fillText(WORDS.fine, 960, 1010)
+  ctx.globalAlpha = 1
 }
 
 // The film at time t (seconds)
-export function drawFilm(ctx, t) {
-  clear(ctx)
-  if (t < B.office[0]) shotCard(ctx, t)
-  else if (t < B.threat[0]) shotOffice(ctx, t)
-  else if (t < B.threat[1]) shotEmpty(ctx, t)
-  else shotEnd(ctx, t)
-  captions(ctx, t)
-  ctx.globalAlpha = 1
+export function drawFilm(c, t) {
+  ctx = c
+  ctx.globalAlpha = 1; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.textBaseline = 'alphabetic'
+  camera(t)
+  cover(PAPER)
+
+  if (t < B.flood[1] + 0.2) {              // darkness, then the light opening up
+    cover([0, 0, 0])
+    const [b1, b2] = B.beats
+    const beat = [b1, b1 + 0.32, b2, b2 + 0.32].reduce((a, x) => a + Math.max(0, 1 - Math.abs(t - x) / 0.2), 0)
+    disc(AX, 470, (t < B.flood[0] ? 6 + 10 * beat : 6 + 2594 * inC(sg(t, 'flood'))) / 2, io(sg(t, 'glow')))
+  }
+
+  for (const p of office.people) { p.loose = false; if (p !== ME) pose(p, t) }
+  poseMe(t)
+  if (t >= B.born[0] && t < B.mazeOut[1]) drawScene(t)
+  if (t >= B.friendsIn[0]) drawFriends(t)
+  closeIn(t)
+  captions(t)
+  card(t)
+
+  const bar = 96 * (1 - io(sg(t, 'letterbox')))      // black bars, opening out
+  if (bar > 0.5) { ctx.fillStyle = '#000'; ctx.fillRect(-2000, -2000, 6000, 2000 + bar); ctx.fillRect(-2000, 1080 - bar, 6000, 2000 + bar) }
 }
