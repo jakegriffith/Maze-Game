@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Endings to try</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: #e6dfd2; font-family: Georgia, 'Times New Roman', serif; color: #111; }
+    button, input, select { font: inherit; color: inherit; }
+
+    /* ── The screen being played (a phone, or a projector) ── */
+    #room { position: fixed; inset: 0; right: 380px; display: flex; align-items: center; justify-content: center; }
+    #frame { position: relative; overflow: hidden; background: #f5f0e8; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+    #frame canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    #paper { position: absolute; inset: 0; background: #f5f0e8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6em; padding: 2em 1.6em; text-align: center; opacity: 0; transition: opacity 0.9s ease; pointer-events: none; }
+    #paper.on { opacity: 1; }
+    #paper .label { font-size: 0.95em; color: #444; letter-spacing: 0.04em; }
+    #paper .msg { font-size: 1.45em; line-height: 1.45; max-width: 19em; text-wrap: balance; opacity: 0; transition: opacity 0.9s ease; }
+    #paper .msg.on, #paper .go.on { opacity: 1; }
+    #paper .go { margin-top: 0.8em; border: 1px solid #111; padding: 0.75em 2.5em; letter-spacing: 0.05em; opacity: 0; transition: opacity 0.7s ease; }
+    #paper .go.pressed { background: #111; color: #f5f0e8; transition: none; }
+    #caption { position: absolute; left: 1.5em; right: 1.5em; top: 13%; text-align: center; font-size: 1em; opacity: 0; transition: opacity 0.9s ease; pointer-events: none; }
+    #caption span { display: block; text-wrap: balance; font-size: 1.55em; line-height: 1.35; }
+    #caption.on { opacity: 1; }
+    #hint { position: absolute; left: 0; right: 0; bottom: 9%; text-align: center; font-size: 1.05em; color: #8a8378; opacity: 0; transition: opacity 0.7s ease; pointer-events: none; }
+    #hint.on { opacity: 1; }
+    #black { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+    #stop { position: absolute; right: 0; top: 0; width: 48px; height: 48px; border: none; background: none; color: #8a8378; opacity: 0.5; font-size: 20px; cursor: pointer; }
+    #stop[hidden] { display: none; }
+
+    /* ── Settings ── */
+    #panel { position: fixed; top: 0; right: 0; bottom: 0; width: 380px; overflow-y: auto; background: #f5f0e8; border-left: 1px solid #111; padding: 22px 22px 40px; font-size: 16px; line-height: 1.4; -webkit-overflow-scrolling: touch; }
+    #panel h1 { font-size: 1.5rem; font-weight: normal; }
+    #panel h2 { font-size: 1.05rem; font-weight: normal; font-style: italic; color: #555; margin: 24px 0 8px; }
+    #panel .about { margin-top: 10px; color: #444; font-size: 0.95rem; min-height: 4.2em; }
+    .choices { display: flex; gap: 6px; margin-top: 12px; }
+    .choices button { flex: 1; border: 1px solid #111; background: none; padding: 10px 4px; cursor: pointer; min-height: 44px; }
+    .choices button.on { background: #111; color: #f5f0e8; }
+    #play { width: 100%; margin-top: 14px; padding: 14px; border: 1px solid #111; background: #111; color: #f5f0e8; font-size: 1.15rem; cursor: pointer; }
+    #total { text-align: center; color: #555; font-size: 0.9rem; margin-top: 8px; }
+    .slide { display: block; margin-bottom: 12px; font-size: 0.95rem; }
+    .slide b { font-weight: normal; float: right; color: #555; }
+    .slide input { width: 100%; accent-color: #111; height: 28px; }
+    .line { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .line input { border: none; border-bottom: 1px solid #999; background: none; padding: 7px 2px; border-radius: 0; font-size: 16px; }
+    .line .text { flex: 1; min-width: 0; }
+    .line .at { width: 56px; text-align: right; }
+    .line small { color: #777; width: 10px; }
+    .tick { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+    .tick input { width: 18px; height: 18px; accent-color: #111; }
+    .low { display: flex; gap: 8px; margin-top: 20px; }
+    .low button { flex: 1; border: 1px solid #111; background: none; padding: 11px 6px; cursor: pointer; min-height: 44px; }
+    #copied { width: 100%; height: 130px; margin-top: 10px; font: 12px/1.4 monospace; padding: 8px; border: 1px solid #999; background: #fff; }
+    #panel a { color: #555; }
+    .fine { color: #777; font-size: 0.85rem; margin-top: 6px; }
+
+    @media (max-width: 800px) {
+      #room { right: 0; visibility: hidden; }
+      #panel { width: 100%; border: none; }
+      body.playing #room { visibility: visible; z-index: 5; }
+      body.playing #panel { display: none; }
+      #screens { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="room">
+    <div id="frame">
+      <canvas id="cv"></canvas>
+      <p id="caption"><span></span></p>
+      <p id="hint"></p>
+      <div id="paper">
+        <p class="label"></p>
+        <div id="msgs" style="display:flex;flex-direction:column;gap:0.9em;align-items:center"></div>
+        <div class="go"></div>
+      </div>
+      <div id="black"></div>
+      <button id="stop" aria-label="Stop" hidden>×</button>
+    </div>
+  </div>
+
+  <div id="panel">
+    <h1>Endings to try</h1>
+    <p class="fine">Nothing here touches the real game. <a href="index.html">All demos</a></p>
+    <div class="choices" id="versions"></div>
+    <p class="about" id="about"></p>
+    <div class="choices" id="screens">
+      <button data-screen="phone">Phone</button>
+      <button data-screen="projector">Projector</button>
+    </div>
+    <button id="play">Play</button>
+    <p id="total"></p>
+
+    <h2>Timing</h2>
+    <div id="sliders"></div>
+    <label class="tick"><input type="checkbox" id="music" /> Play the music (ending.mp3)</label>
+
+    <h2>Words before you go in</h2>
+    <div id="before"></div>
+    <h2>Words on the way in</h2>
+    <p class="fine" style="margin:0 0 6px">The number is how many seconds into the walk the line appears. Empty a line to leave it out.</p>
+    <div id="lines"></div>
+
+    <div class="low">
+      <button id="reset">Back to the original</button>
+      <button id="copy">Copy my settings</button>
+    </div>
+    <p class="fine" id="copynote">Paste them to Claude to say "use this one".</p>
+    <textarea id="copied" readonly hidden></textarea>
+  </div>
+
+<script type="module">
+// Three endings to try out (demo only; the game doesn't use this page).
+//   A. The walk            the button presses itself; you're walked in; the light dies
+//   B. The door            you're pulled through the doorway and it shuts behind you
+//   C. You walk yourself in  hold to walk; the light dies; you walk on in the dark
+// The maze itself is drawn by src/darkwalk.js.
+import { createWalk, wordColour } from '../src/darkwalk.js'
+
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
+const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1)
+const ease = (x) => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2
+
+// ── The originals ─────────────────────────────────────────────────────
+//   before   seconds of words on paper (the button presses itself at the end)
+//   stand    seconds standing in front of the doorway
+//   walk     seconds from the first step until it's completely dark
+//   speed    blocks per second
+//   dims     how far through the walk the light starts to die (0–1)
+const ORIGINAL = {
+  A: {
+    before: 8, stand: 1.5, walk: 13, speed: 1.35, dims: 0.35, music: true,
+    label: 'A message from The Maze™',
+    message: ['We’ve reviewed your results.', 'You’ll need to go back into The Maze™.'],
+    button: 'Go back in',
+    lines: [[2.4, 'Welcome back.'], [6, 'This time, you’ll be on your own.'], [9.8, 'Everyone else is.']],
+  },
+  B: {
+    before: 5, stand: 0.6, walk: 8.5, speed: 2.2, dims: 0.5, music: true,
+    label: 'A message from The Maze™',
+    message: ['You’ll need to go back into The Maze™.'],
+    button: '',
+    lines: [[3.4, 'Welcome back.'], [6, 'Try your best.']],
+  },
+  C: {
+    before: 7, stand: 0, walk: 18, speed: 1.35, dims: 0.2, music: true,
+    label: 'A message from The Maze™',
+    message: ['We’ve reviewed your results.', 'You’ll need to go back into The Maze™.'],
+    button: 'Go back in',
+    lines: [[3, 'Welcome back.'], [7.5, 'This time, you’ll be on your own.'], [12, 'Keep going.'], [15, 'Everyone else is.']],
+  },
+}
+const ABOUT = {
+  A: 'The walk. “Go back in” presses itself. You’re walked in, round a few corners, while your light shrinks to nothing.',
+  B: 'The door. The quick one. You’re pulled inside and turned around, and the doorway slides shut on the last of the light.',
+  C: 'You walk yourself in. Hold your finger on the screen to walk. The light dies and you’re still walking, in total darkness, until nothing responds.',
+}
+const NAMES = { A: 'A. Walk', B: 'B. Door', C: 'C. Hold' }
+const HOLD_HINT = 'Hold to walk.'
+const BLACK_AFTER = 4            // demo only: seconds of black before the settings come back
+
+const copy = (o) => JSON.parse(JSON.stringify(o))
+const KEY = 'maze-endings-1'
+let saved = {}
+try { saved = JSON.parse(localStorage.getItem(KEY)) || {} } catch { /* private window */ }
+const S = { version: saved.version || 'A', screen: saved.screen || 'phone', set: Object.assign(copy(ORIGINAL), saved.set) }
+const asked = new URLSearchParams(location.search).get('v')?.toUpperCase()
+if (ORIGINAL[asked]) S.version = asked
+if (window.innerWidth <= 800) S.screen = 'phone'      // on a phone, always the phone view
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)) } catch { /* fine */ } }
+const cur = () => S.set[S.version]
+
+const $ = (id) => document.getElementById(id)
+const small = () => window.innerWidth <= 800
+
+// ── The screen ────────────────────────────────────────────────────────
+
+const frame = $('frame'), cv = $('cv'), ctx = cv.getContext('2d')
+const walk = createWalk()
+let W = 0, H = 0
+function size() {
+  const room = $('room').getBoundingClientRect()
+  if (small()) { W = window.innerWidth; H = window.innerHeight }
+  else if (S.screen === 'phone') { H = Math.min(780, room.height - 48); W = H * 390 / 780 }
+  else { W = Math.min(room.width - 32, (room.height - 32) * 16 / 9); H = W * 9 / 16 }
+  const dpr = Math.min(2, window.devicePixelRatio || 1)
+  frame.style.width = W + 'px'; frame.style.height = H + 'px'
+  frame.style.fontSize = (S.screen === 'phone' ? Math.max(13, Math.min(17, W / 23)) : H / 30) + 'px'
+  cv.width = W * dpr; cv.height = H * dpr
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+}
+window.addEventListener('resize', size)
+
+// ── Playing ───────────────────────────────────────────────────────────
+
+const music = new Audio('../audio/ending.mp3')
+music.preload = 'auto'
+let t0 = null, last = 0, held = 0, holding = false, lineAt = -1, lineTimer = 0
+
+const total = (c) => c.before + c.stand + c.walk
+
+function play() {
+  size()
+  const c = cur()
+  held = 0; holding = false; lineAt = -1
+  clearTimeout(lineTimer)
+  document.body.classList.add('playing')
+  $('stop').hidden = false
+  $('paper').querySelector('.label').textContent = c.label
+  $('msgs').innerHTML = ''
+  for (const text of c.message.filter(Boolean)) {
+    const p = document.createElement('p'); p.className = 'msg'; p.textContent = text; $('msgs').appendChild(p)
+  }
+  const go = $('paper').querySelector('.go')
+  go.textContent = c.button; go.className = 'go'; go.style.display = c.button ? '' : 'none'
+  $('caption').classList.remove('on'); $('hint').classList.remove('on')
+  $('black').style.opacity = 0
+  $('paper').classList.add('on')
+  music.pause()
+  if (c.music) { try { music.currentTime = 0; music.volume = 1; music.play()?.catch(() => {}) } catch { /* no sound */ } }
+  t0 = last = performance.now()
+}
+
+function stop() {
+  t0 = null
+  clearTimeout(lineTimer)
+  music.pause()
+  document.body.classList.remove('playing')
+  $('stop').hidden = true
+  $('black').style.opacity = 0
+  $('caption').classList.remove('on'); $('hint').classList.remove('on'); $('paper').classList.remove('on')
+}
+
+function say(i, text) {
+  if (i === lineAt) return
+  lineAt = i
+  const cap = $('caption')
+  cap.classList.remove('on')
+  clearTimeout(lineTimer)
+  if (text) lineTimer = setTimeout(() => { cap.firstElementChild.textContent = text; cap.classList.add('on') }, cap.firstElementChild.textContent ? 500 : 0)
+}
+
+function tick(now) {
+  requestAnimationFrame(tick)
+  const dt = Math.min(0.1, (now - last) / 1000); last = now
+  const step = S.screen === 'phone' ? 2 : 3
+  if (t0 === null) { if (W) walk.draw(ctx, W, H, { s: 0, step }); return }
+  const c = cur(), t = (now - t0) / 1000
+
+  // 1. the words on paper; the button presses itself
+  const n = $('msgs').children.length
+  const lead = c.button ? Math.min(2.6, c.before * 0.35) : 1
+  ;[...$('msgs').children].forEach((p, i) => p.classList.toggle('on', t > 0.5 + i * (c.before - lead - 0.5) / Math.max(1, n)))
+  const go = $('paper').querySelector('.go')
+  go.classList.toggle('on', t > c.before - lead)
+  go.classList.toggle('pressed', t > c.before - 0.45)
+  if (t > c.before - 0.45 && !go.dataset.buzz) { go.dataset.buzz = '1'; if (c.button) try { navigator.vibrate?.(60) } catch { /* fine */ } }
+  if (t < 1) delete go.dataset.buzz
+  $('paper').classList.toggle('on', t < c.before)
+
+  // 2. the walk
+  const w = t - c.before - c.stand
+  const k = clamp(w / c.walk, 0, 1)
+  let o
+  if (S.version === 'B') {
+    // pulled in, turned round, and the doorway slides shut
+    const inT = c.walk * 0.36, turnT = c.walk * 0.22, shutA = c.walk * 0.62, shutB = c.walk * 0.93
+    const far = walk.doorAt + 2.3
+    o = { s: far * ease(seg(w, 0, inT)), turn: ease(seg(w, inT, inT + turnT)), door: Math.pow(seg(w, shutA, shutB), 1.5),
+      reach: 3, lamp: 0.75 * (1 - ease(seg(k, c.dims, 0.93))), bob: w < inT }
+  } else {
+    if (S.version === 'C' && S.screen === 'phone') {
+      if (holding && w > 0 && k < 1) held += dt * c.speed
+    } else {
+      const ramp = 1.2, v = Math.max(0, w)
+      held = c.speed * (v < ramp ? v * v / (2 * ramp) : v - ramp / 2)
+    }
+    const dark = S.version === 'C' ? 0.72 : 1        // C: total darkness comes before the end
+    o = { s: held, reach: 5.5 - 4.7 * ease(seg(k, c.dims, dark)), lamp: 1 - ease(seg(k, dark - 0.2, dark)) }
+  }
+  walk.draw(ctx, W, H, { ...o, step })
+
+  // in the end the doorway outside must go too, however far you've walked
+  const gone = S.version === 'B' ? seg(k, 0.93, 1) : S.version === 'C' ? Math.max(seg(k, 0.66, 0.76), 0) : seg(k, 0.94, 1)
+  $('black').style.opacity = gone
+
+  // words on the way in (they go out with the light; in C they speak in the dark)
+  let i = -1
+  c.lines.forEach(([at, text], j) => { if (text && w >= at) i = j })
+  const on = i >= 0 && w < Math.min(c.walk - 0.6, c.lines[i][0] + 3.6)
+  say(on ? i : -1, on ? c.lines[i][1] : '')
+  $('caption').style.zIndex = S.version === 'C' ? 2 : ''
+  $('caption').style.color = wordColour(Math.max(walk.indoors(o.s), gone))
+
+  // C: how to walk, and the footsteps you can still feel
+  if (S.version === 'C' && S.screen === 'phone') {
+    $('hint').textContent = HOLD_HINT
+    $('hint').classList.toggle('on', w > 0.4 && held < 1.2 && k < 0.6)
+    const foot = Math.floor(held / 0.85)
+    if (foot !== tick.foot) { tick.foot = foot; if (holding && k < 1) try { navigator.vibrate?.(12) } catch { /* fine */ } }
+  }
+
+  // music: fades out as the last light goes
+  if (!music.paused) { try { music.volume = 1 - seg(t, total(c) - 2.5, total(c) + 0.5) } catch { /* iPhones ignore it */ } }
+  if (t > total(c) + 0.5) music.pause()
+  if (t > total(c) + BLACK_AFTER) stop()
+}
+
+frame.addEventListener('pointerdown', (e) => { if (e.target.id !== 'stop') { holding = true; e.preventDefault() } })
+for (const ev of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(ev, () => { holding = false })
+frame.addEventListener('contextmenu', (e) => e.preventDefault())
+$('stop').addEventListener('click', stop)
+$('play').addEventListener('click', play)
+
+// ── Settings ──────────────────────────────────────────────────────────
+
+const SLIDERS = [
+  ['before', 'Words before you go in', 3, 15, 0.5, ' s'],
+  ['stand', 'Standing at the doorway', 0, 5, 0.5, ' s'],
+  ['walk', 'Going in, until it’s black', 5, 45, 0.5, ' s'],
+  ['speed', 'Walking speed', 0.6, 2.6, 0.05, ''],
+  ['dims', 'Light starts dying', 0, 0.8, 0.05, '%'],
+]
+const shown = (key, v) => key === 'dims' ? `${Math.round(v * 100)}% of the way in` : key === 'speed' ? v.toFixed(2) : `${v} s`
+const showTotal = () => { $('total').textContent = `${Math.round(total(cur()))} seconds, then black` }
+
+function field(value, cls, onInput, type = 'text') {
+  const i = document.createElement('input')
+  i.type = type; i.className = cls; i.value = value
+  if (type === 'number') { i.step = 0.5; i.min = 0 }
+  i.addEventListener('input', () => { onInput(i.value); save() })
+  return i
+}
+function row(parent, ...kids) { const d = document.createElement('div'); d.className = 'line'; d.append(...kids); parent.appendChild(d) }
+
+function panel() {
+  const c = cur()
+  $('versions').innerHTML = ''
+  for (const v of Object.keys(ORIGINAL)) {
+    const b = document.createElement('button')
+    b.textContent = NAMES[v]; b.classList.toggle('on', v === S.version)
+    b.addEventListener('click', () => { stop(); S.version = v; save(); panel() })
+    $('versions').appendChild(b)
+  }
+  $('about').textContent = ABOUT[S.version]
+  for (const b of $('screens').children) b.classList.toggle('on', b.dataset.screen === S.screen)
+  $('music').checked = c.music
+
+  $('sliders').innerHTML = ''
+  for (const [key, name, min, max, step] of SLIDERS) {
+    if (S.version === 'B' && key === 'speed') continue      // you're pulled: the timing sets the speed
+    const l = document.createElement('label'); l.className = 'slide'
+    const b = document.createElement('b'); b.textContent = shown(key, c[key])
+    const i = document.createElement('input'); Object.assign(i, { type: 'range', min, max, step }); i.value = c[key]
+    i.addEventListener('input', () => {
+      const v = +i.value
+      // a longer or shorter walk keeps its lines in the same places
+      if (key === 'walk') { c.lines.forEach(l => { l[0] = Math.round(l[0] * v / c.walk * 10) / 10 }); lines() }
+      c[key] = v; b.textContent = shown(key, v); showTotal(); save()
+    })
+    l.append(b, name, i); $('sliders').appendChild(l)
+  }
+
+  $('before').innerHTML = ''
+  c.message.forEach((text, j) => row($('before'), field(text, 'text', (v) => { c.message[j] = v })))
+  if (ORIGINAL[S.version].button) row($('before'), field(c.button, 'text', (v) => { c.button = v }))
+  lines()
+  showTotal()
+}
+function lines() {
+  const c = cur()
+  $('lines').innerHTML = ''
+  c.lines.forEach((l, j) => {
+    const s = document.createElement('small'); s.textContent = 's'
+    row($('lines'), field(l[0], 'at', (v) => { l[0] = Math.max(0, +v || 0) }, 'number'), s, field(l[1], 'text', (v) => { l[1] = v }))
+  })
+}
+for (const b of $('screens').children) b.addEventListener('click', () => { stop(); S.screen = b.dataset.screen; save(); size(); panel() })
+$('music').addEventListener('change', () => { cur().music = $('music').checked; save() })
+$('reset').addEventListener('click', () => { S.set[S.version] = copy(ORIGINAL[S.version]); save(); panel() })
+$('copy').addEventListener('click', async () => {
+  const text = `Use ending ${NAMES[S.version]} with these settings:\n` + JSON.stringify(cur(), null, 1)
+  $('copied').hidden = false; $('copied').value = text
+  try { await navigator.clipboard.writeText(text); $('copynote').textContent = 'Copied. Paste them to Claude.' }
+  catch { $('copied').select(); $('copynote').textContent = 'Select the text below and copy it.' }
+})
+
+size()
+panel()
+requestAnimationFrame(tick)
+</script>
+</body>
+</html>
