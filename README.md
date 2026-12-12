@@ -121,7 +121,6 @@ The top of the dashboard is **the show, in order**: five numbered steps, each wi
 3. **Start.** People who scan in wait at the gate (listed under *At the gate*). Press Start when most are in: everyone is paired and Round 1 begins. Later arrivals wait under *Scanned in after Start*: press **Let in** next to a name, or **Let everyone in**.
 4. **Is everyone finished?** A live count: *31 finished · 6 still playing · 2 waiting*. *Waiting* means they aren't in a group: pair them, or put them in one. If a pair is stuck choosing a color, press **Choose for them** on its row.
 5. **The ending: back into The Maze.** Press it twice. It takes everyone at once, wherever they are, and can't be stopped. Afterwards every phone and the projector are black until you press **Reset session**, so wait until phones are put away. The music comes from the projector laptop; phones are silent.
-5. **Everyone rises as stars** (then "Go back to your seat."). Starts by itself once everyone has reached the light and nobody is still playing or waiting anywhere else for 5 seconds. Press **Do it now** if, say, someone's phone died on the road. It stays on the night sky until you press **Reset session**.
 
 **What you can see:**
 - **The steps**: what the projector shows, whether the game has started, and how many people have finished.
@@ -326,7 +325,7 @@ src/
    - Maze sizes (`mazeSizes` in `src/config.js`).
    - Is 60 seconds the right wait for another group or team (`mergeWaitSeconds`)?
    - Team colours (`red`, `blue` in `src/config.js`).
-3. **Try the dashboard once with real phones** before the class, including Reset, the film buttons, Send everyone into the night and Do it now.
+3. **Try the dashboard once with real phones** before the class, including Reset, the film buttons, Send everyone back in.
 
 ### Things to Know on the Day
 - Press **Reset session** backstage before people arrive, then **Start** when you're ready.
