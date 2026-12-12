@@ -31,8 +31,47 @@ export function createPadInput(canvas) {
   function geometry() {
     const W = canvas.width
     const H = canvas.height
-    const size = Math.min(W * 0.8, H * 0.85, 280)  // whole cross, edge to edge
-    return { cx: W / 2, cy: H / 2, size, arm: size / 3 }
+    let size = Math.min(W * 0.8, H * 0.85, 280)  // whole cross, edge to edge
+    let cy = H / 2
+    // A message above the pad needs room: the cross makes way while it shows
+    const band = notice ? noticeLayout(W).height : 0
+    if (band > (H - size) / 2) {
+      size = Math.min(size, H - band - 4)
+      cy = Math.max(H / 2, band + size / 2)
+    }
+    return { cx: W / 2, cy, size, arm: size / 3 }
+  }
+
+  // The message broken into lines that fit (two, at a slightly smaller size, if long)
+  let laidOut = null
+  function noticeLayout(W) {
+    if (laidOut && laidOut.text === notice && laidOut.W === W) return laidOut
+    const font = (px) => { ctx.font = `${px}px Georgia, "Times New Roman", serif` }
+    const wrap = (max) => {
+      const lines = ['']
+      for (const word of notice.split(' ')) {
+        const last = lines[lines.length - 1]
+        if (last && ctx.measureText(last + ' ' + word).width > max) lines.push(word)
+        else lines[lines.length - 1] = last ? last + ' ' + word : word
+      }
+      return lines
+    }
+    let size = 18
+    font(size)
+    let lines = wrap(W - 24)
+    if (lines.length > 1) {
+      size = 16
+      font(size)
+      lines = wrap(W - 24)
+      const n = lines.length
+      for (let max = W * 0.4; n > 1 && max < W - 24; max += 8) {   // even out the lines
+        const t = wrap(max)
+        if (t.length === n) { lines = t; break }
+      }
+    }
+    const lh = Math.round(size * 1.25)
+    laidOut = { text: notice, W, size, lh, lines, height: lines.length * lh + 6 }
+    return laidOut
   }
 
   // Which directions does one touch point press?
@@ -84,12 +123,13 @@ export function createPadInput(canvas) {
     }
 
     if (notice) {
+      const { size, lh, lines } = noticeLayout(W)
       const top = cy - (3 * arm) / 2
       ctx.fillStyle = ink()
-      ctx.font = '18px Georgia, "Times New Roman", serif'
+      ctx.font = `${size}px Georgia, "Times New Roman", serif`
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      ctx.fillText(notice, cx, Math.max(14, top / 2))
+      lines.forEach((line, i) => ctx.fillText(line, cx, top / 2 + (i - (lines.length - 1) / 2) * lh))
     }
 
     const h = arm / 2

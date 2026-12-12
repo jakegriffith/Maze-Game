@@ -195,7 +195,7 @@ function selection() {
                presentCount(rooms[0].room) + presentCount(rooms[1].room) <= config.maxGroup,
     canBattle: persons.length === 0 && rooms.length === 2 && rooms.every(team),
     canMove:   persons.length === 1 && rooms.length === 1 &&
-               notBattle(rooms[0]) && presentCount(rooms[0].room) < config.maxGroup,
+               notBattle(rooms[0]) && presentCount(rooms[0].room) < config.maxGroupByHand,
   }
 }
 
