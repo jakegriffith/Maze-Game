@@ -51,8 +51,9 @@
   </div>
 
 <script type="module">
-import * as current from '../src/projector/opening.js'
-import * as retraining from './opening-retraining.js'
+// Always the newest films: browsers keep old copies for up to 10 minutes otherwise
+const version = await fetch('../version.txt', { cache: 'no-store' }).then((r) => r.text()).catch(() => Date.now())
+const [current, retraining] = await Promise.all([import(`../src/projector/opening.js?${version}`), import(`./opening-retraining.js?${version}`)])
 
 const FILMS = { current, retraining }
 const $ = (id) => document.getElementById(id)
@@ -76,14 +77,14 @@ size()
 const music = new Audio('../audio/opening.mp3')
 music.preload = 'auto'
 let tried = -1e9
+// The music plays straight through and is only ever moved when you press a
+// button; the picture follows it (see frame), so a slow computer can't make it skip.
 function syncMusic(gesture = false) {
   try {
-    const level = playing ? film().musicLevel(t) : 0
-    if (level <= 0) { if (!music.paused) music.pause(); return }     // a real silence, even on phones
-    const want = film().musicTime ? film().musicTime(t) : t
-    music.volume = level
-    if (music.readyState >= 1 && Math.abs(music.currentTime - want) > 0.3) music.currentTime = want
-    if (music.paused && want < (music.duration || 1e9) - 0.05 && (gesture || performance.now() - tried > 300)) {
+    if (!playing) { if (!music.paused) music.pause(); return }
+    music.volume = film().musicLevel(t)
+    if (gesture && Math.abs(music.currentTime - t) > 0.05) music.currentTime = t
+    if (music.paused && !music.ended && (gesture || performance.now() - tried > 300)) {
       tried = performance.now()
       music.play()?.catch(() => {})
     }
@@ -97,7 +98,7 @@ function play(on) {
   syncMusic(true)
   show()
 }
-function jump(to) { t = Math.max(0, Math.min(film().FILM_END, to)); syncMusic(); show() }
+function jump(to) { t = Math.max(0, Math.min(film().FILM_END, to)); syncMusic(true); show() }
 function choose(name) {
   v = name; t = 0; playing = false
   syncMusic()
@@ -131,7 +132,9 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000)
   last = now
   if (playing) {
-    t += dt
+    const ahead = music.currentTime - t
+    if (!music.paused && music.readyState > 2 && Math.abs(ahead) > 0.5) t = music.currentTime
+    else t += dt + (music.paused ? 0 : Math.max(-dt * 0.5, ahead * 0.1))
     if (t >= film().FILM_END) { t = film().FILM_END; play(false) }
   }
   syncMusic()
@@ -143,7 +146,7 @@ function frame(now) {
 }
 show()
 requestAnimationFrame(frame)
-if (new URLSearchParams(location.search).has('debug')) window.__film = { set: (x) => { t = x; playing = false; show() }, get: () => ({ t, v, playing, music: { at: music.currentTime, paused: music.paused, volume: music.volume } }) }
+if (new URLSearchParams(location.search).has('debug')) window.__film = { version, set: (x) => { t = x; playing = false; show() }, get: () => ({ t, v, playing, music: { at: music.currentTime, paused: music.paused, volume: music.volume } }) }
 </script>
 </body>
 </html>
