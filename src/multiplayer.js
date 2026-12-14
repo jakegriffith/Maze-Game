@@ -8,12 +8,12 @@ import { config, gridFor } from './config.js'
 // ── Paths ─────────────────────────────────────────────────────────────
 //
 // /lobby/waiting            one slot: the person waiting for a Round 1 partner
-// /lobby/groups/{roomId}    groups waiting to grow after Round 2
-// /lobby/battles/{roomId}   teams waiting for an opponent after Round 3
+// /lobby/groups/{roomId}    groups waiting to grow after Round 1
+// /lobby/battles/{roomId}   teams waiting for an opponent after Round 2
 // /rooms/{roomId}           one room per group (2–6 people) or battle (up to 12)
-//   stage                   current round (1–5)
+//   stage                   current round (1: pair, 2: group)
 //   grid                    maze size for the current round
-//   mode                    'battle' for the Round 4 battle room
+//   mode                    'battle' for the battle room (switched off)
 //   ended                   'peace' if no opponent ever arrived
 //   changes/{pushId}        battle: every team change {uid, from, to, by, at}
 //   bounces/{uid}           battle: latest bounce for that player {x, y, id} (where to land)
@@ -165,9 +165,9 @@ export function joinLobby(uid, name) {
 // ── Queues between rounds ─────────────────────────────────────────────
 //
 // Two queues, both under /lobby (so the existing rules cover them):
-//   lobby/groups/{roomId}   groups waiting to grow after Round 2
+//   lobby/groups/{roomId}   groups waiting to grow after Round 1
 //                           (pair + pair → 4)
-//   lobby/battles/{roomId}  teams waiting for an opponent after Round 3
+//   lobby/battles/{roomId}  teams waiting for an opponent after Round 2
 //                           (any two teams)
 //
 // A group's leader calls joinQueue(). In one transaction it either claims
@@ -230,7 +230,7 @@ export async function createMergedRoom(myRoomId, myRoom, partnerRoomId, partnerS
 
   const newId = push(ref(db, 'rooms')).key
   const players = {}
-  everyone.forEach(([uid, p], i) => { players[uid] = carryPlayer(p, i) })
+  everyone.forEach(([uid, p], i) => { players[uid] = carryPlayer(p, i, presentPlayers(myRoom)[uid] ? myRoomId : partnerRoomId) })
 
   await createRoom(newId, {
     stage: Math.max(myRoom.stage || 0, partnerStage || 0) + 1,
@@ -269,11 +269,12 @@ export async function createBattleRoom(myRoomId, myRoom, partnerRoomId) {
 }
 
 // A player moving into a merged group keeps their pair colour and pair
-export function carryPlayer(p, slot) {
+// (no colour yet, if backstage joined them early: still a pair, by their old room)
+export function carryPlayer(p, slot, fromRoomId = null) {
   return {
     ...newPlayer(p.name, slot),
     ...(p.colour ? { colour: p.colour } : {}),
-    ...(p.pair ? { pair: p.pair } : {}),
+    ...(p.pair || fromRoomId ? { pair: p.pair || fromRoomId } : {}),
   }
 }
 
@@ -478,7 +479,8 @@ export function writeSwitches(gameId, uid, numbers) {
 //
 // rooms/{roomId}/colour              the colour the pair is choosing (either can tap)
 // rooms/{roomId}/players/{uid}       colour, pair (the pair's room id), colourReady,
-//                                    discussed (after "We're done discussing.")
+//                                    together ("I found my partner"), pick, travelled (cells rolled),
+//                                    discussed (old question screen)
 
 export function writeRoomColour(roomId, colour) {
   return set(ref(db, `rooms/${roomId}/colour`), colour)
@@ -488,7 +490,17 @@ export function writeColourReady(roomId, uid, colour) {
   return update(playerRef(roomId, uid), { colour, pair: roomId, colourReady: true })
 }
 
-// The private colour pick (after Round 2)
+// "I found my partner": sitting together in the room (after Round 1)
+export function writeTogether(roomId, uid) {
+  return set(ref(db, `rooms/${roomId}/players/${uid}/together`), true)
+}
+
+// How far my dot rolled in the last round, in cells (for the share of the work)
+export function writeTravelled(roomId, uid, cells) {
+  return set(ref(db, `rooms/${roomId}/players/${uid}/travelled`), Math.round(cells * 10) / 10)
+}
+
+// The private colour pick (after Round 1)
 export function writePick(roomId, uid, colour) {
   return set(ref(db, `rooms/${roomId}/players/${uid}/pick`), colour)
 }

@@ -34,8 +34,8 @@ export function showFinale(on) {
   return update(ref(db, 'lobby/session'), { showFinale: !!on })
 }
 
-// The ending: every phone, wherever it is, and the projector go back into
-// The Maze and stay black until Reset
+// The ending: every phone, wherever it is, and the projector walk out into the
+// stone maze under the red moon, and hold there until Reset
 export function playEnding() {
   return update(ref(db, 'lobby/session'), {
     ending: { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, at: serverTimestamp() },
@@ -170,17 +170,16 @@ export async function moveInto(person, roomId) {
   else await update(personRef(person.uid), { room: roomId })
 }
 
-// A pair stuck choosing a colour: pick for whoever hasn't, and decide.
+// A pair stuck finding each other in the room, or choosing a colour: give them
+// one now (a colour neither picked, as the phones themselves would).
 // (Phones follow the verdict straight away, whatever they were reading.)
 export async function chooseColour(roomId) {
   const room = (await get(roomRef(roomId))).val()
   if (!room) throw new Error('That room has gone.')
   if (room.verdict) return
-  // whoever did pick wins; if nobody did, they're given one
-  const winner = Object.entries(presentPlayers(room)).find(([, p]) => p.pick)
-  const verdict = winner
-    ? { colour: winner[1].pick, kind: 'win', winner: winner[0] }
-    : { colour: config.pairColours[Math.floor(Math.random() * config.pairColours.length)], kind: 'taken', winner: null }
+  const picks = Object.values(presentPlayers(room)).map(p => p.pick)
+  const free = config.pairColours.filter(c => !picks.includes(c))
+  const verdict = { colour: free[Math.floor(Math.random() * free.length)], kind: 'taken', winner: null }
   await runTransaction(ref(db, `rooms/${roomId}/verdict`), (cur) => cur || verdict)
 }
 
@@ -191,7 +190,7 @@ async function takeOutOfQueues(roomId) {
   await remove(ref(db, `lobby/battles/${roomId}`))
 }
 
-// Two pairs → one group, straight into Round 3
+// Two pairs → one group, straight into the maze for four
 export async function mergeNow(idA, idB) {
   const [a, b] = await Promise.all([get(roomRef(idA)), get(roomRef(idB))]).then(s => s.map(x => x.val()))
   if (!a || !b) throw new Error('One of those rooms has gone.')
@@ -199,7 +198,7 @@ export async function mergeNow(idA, idB) {
 
   const newId = push(ref(db, 'rooms')).key
   const players = {}
-  everyone.forEach(([uid, p], i) => { players[uid] = carryPlayer(p, i) })
+  everyone.forEach(([uid, p], i) => { players[uid] = carryPlayer(p, i, presentPlayers(a)[uid] ? idA : idB) })
 
   await takeOutOfQueues(idA)
   await takeOutOfQueues(idB)

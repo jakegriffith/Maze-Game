@@ -8,7 +8,7 @@ import { db, signIn } from './firebase.js'
 import { config } from './config.js'
 import { presentPlayers } from './multiplayer.js'
 import * as admin from './admin.js'
-import { FILM_END } from './projector/opening.js'
+import { FILM_END } from './projector/opening-retraining.js'
 import { ENDING, endingLength } from './ending.js'
 
 const root = document.getElementById('backstage')
@@ -187,8 +187,9 @@ function selection() {
   const rooms = picked.filter(x => x.room)
 
   const notBattle = (r) => r.room.mode !== 'battle' && !r.room.ended
-  const pair = (r) => notBattle(r) && presentCount(r.room) === 2 && r.room.stage >= 2
-  const team = (r) => notBattle(r) && presentCount(r.room) >= 1 && r.room.stage >= 2
+  const met = (r) => r.room.stage >= 2 || !!r.room.found?.[1]      // they've found each other at least once
+  const pair = (r) => notBattle(r) && presentCount(r.room) === 2 && met(r)
+  const team = (r) => notBattle(r) && presentCount(r.room) >= 1 && met(r)
 
   return {
     persons, rooms,
@@ -259,7 +260,7 @@ function render() {
     proj.mode === 'title' ? 'The projector shows the title card. Press Play, or Begin on the projector.' :
     proj.mode === 'film'  ? `${proj.paused ? 'Paused' : 'Playing the film'}: ${mmss(proj.t)} of ${mmss(Math.round(FILM_END))}.` :
     proj.mode === 'qr'    ? 'The projector shows the QR code.' :
-    proj.mode === 'ending' ? 'The projector is playing the ending, or is black after it.' :
+    proj.mode === 'ending' ? 'The projector is playing the ending, or holding on the red moon.' :
                             'The projector shows the way back to the light.'
   // Which step is next (highlighted)
   const end = ses?.ending
@@ -316,19 +317,21 @@ function render() {
       const ready = ids.filter(u => present[u].ready === room.stage).length
       status =
         room.ended === 'peace'           ? 'Ended (no other team came)' :
-        room.found?.[room.stage] && room.stage === 2 && ids.some(u => !present[u].colourReady)
+        room.found?.[1] && room.stage === 1 && !room.verdict && ids.some(u => !present[u].together)
+                                         ? `Finding each other in the room (${ids.filter(u => present[u].together).length}/${ids.length} say they have)` :
+        room.found?.[1] && room.stage === 1 && ids.some(u => !present[u].colourReady)
                                          ? `Choosing a color (${ids.filter(u => present[u].pick || present[u].colourReady).length}/${ids.length} picked)` :
         room.stage === config.lastLinkRound && !config.battleEnabled && ids.length && ids.every(u => finished[u])
                                          ? 'Finished' :
         room.found?.[room.stage] && room.stage === config.lastLinkRound && !config.battleEnabled
-                                         ? `Found each other (${ids.filter(u => finished[u]).length}/${ids.length} on their results)` :
+                                         ? `Found each other (${ids.filter(u => finished[u]).length}/${ids.length} let go)` :
         room.found?.[room.stage]         ? (S.lobby.groups?.[id] ? 'Found · waiting to merge' :
                                             S.lobby.battles?.[id] ? 'Found · waiting for a team' : 'Found') :
         ready < ids.length               ? `Getting ready (${ready}/${ids.length})` :
                                            'Playing'
     }
     const over = room.winner || room.ended || (!battle && room.found?.[room.stage])
-    const choosing = !battle && room.stage === 2 && room.found?.[2] && !room.verdict && Object.values(present).some(p => !p.colourReady)
+    const choosing = !battle && room.stage === 1 && room.found?.[1] && !room.verdict && Object.values(present).some(p => !p.colourReady)
     const since = room.stageAt || room.createdAt
 
     return `<tr>
@@ -337,7 +340,7 @@ function render() {
       <td>${round}</td>
       <td>${status}</td>
       <td class="num">${since ? clock(Date.now() - since) : ''}</td>
-      <td>${choosing ? `<button data-act="colour" data-id="${esc(id)}" title="For a pair that's stuck: picks for whoever hasn't">Choose for them</button>` : over ? '' : `<button data-act="end" data-id="${esc(id)}" title="For a group that's stuck: counts them as having found each other">End this round</button>`}</td>
+      <td>${choosing ? `<button data-act="colour" data-id="${esc(id)}" title="For a pair that's stuck finding each other in the room, or picking a color: gives them a color and moves them on">Move them on</button>` : over ? '' : `<button data-act="end" data-id="${esc(id)}" title="For a group that's stuck: counts them as having found each other">End this round</button>`}</td>
     </tr>`
   }).join('')
 
@@ -380,13 +383,13 @@ function render() {
         <div class="step-head"><span class="step-name">Is everyone finished?</span></div>
         <p class="counts"><b>${count.finished}</b> finished <span>·</span> <b>${count.playing}</b> still playing <span>·</span> <b>${count.waiting}</b> waiting</p>
         <p class="status">${everyoneDone ? 'Everyone is finished.' : !ses?.open ? 'The game hasn’t started.' : count.finished ? 'Some people are still going.' : 'No one has finished yet.'}</p>
-        <p class="explain">After Round 3 each person is turned down by The Maze™ and stays on their results until you send everyone back in (step 5). <i>Waiting</i> means they aren't in a group: look in the Lobby below and pair them, or put them in a group. If a group is stuck, use the button on its row under Rooms.</p>
+        <p class="explain">After Round 2 each person gets their review, is let go from the company, and is asked to return to their seat. Their phone holds there until you start the ending (step 5). <i>Waiting</i> means they aren't in a group: look in the Lobby below and pair them, or put them in a group. If a group is stuck, use the button on its row under Rooms.</p>
       </li>
       <li class="${stepClass(5)}">
-        <div class="step-head"><span class="step-name">The ending: back into The Maze</span>
-          ${end ? '' : `<button class="big" data-act="ending">${confirmingEnd ? 'Click again to send everyone in' : 'Send everyone back in'}</button>`}</div>
-        <p class="status">${!end ? 'Not yet.' : endFor < endingLength(ENDING) + 5 ? 'Playing now, on every phone and the projector.' : 'It has played. Every phone and the projector are black, and stay black until you press Reset session (step 1).'}</p>
-        <p class="explain">Takes everyone at once, wherever they are, even in the middle of a maze: about ${Math.round(endingLength(ENDING))} seconds, then black. It can't be stopped once it starts. Only Reset session brings the light back, so wait until phones are put away.</p>
+        <div class="step-head"><span class="step-name">The ending: out into the maze of life</span>
+          ${end ? '' : `<button class="big" data-act="ending">${confirmingEnd ? 'Click again to play the ending' : 'Play the ending'}</button>`}</div>
+        <p class="status">${!end ? 'Not yet.' : endFor < endingLength(ENDING) + 5 ? 'Playing now, on every phone and the projector.' : 'It has played. The red moon is on the projector and every phone, and stays there until you press Reset session (step 1).'}</p>
+        <p class="explain">Takes everyone at once, wherever they are, even in the middle of a maze: about ${Math.round(endingLength(ENDING))} seconds, ending on the red moon over the stone maze, which the next group starts from. Wait until people are back in their seats. It can't be stopped once it starts, and only Reset session clears it, so don't press that until the next group has taken over.</p>
       </li>
       ${!config.battleEnabled ? '' : `<li><div class="step-head"><span class="step-name">Finale</span>${ses?.showFinale
         ? '<button class="big" data-act="hidefinale">Hide finale</button>'
@@ -464,7 +467,7 @@ async function onClick(e) {
 
   switch (act) {
     case 'start':  return run('Start', admin.startSession)
-    case 'colour':     return run('Choose a color for them', () => admin.chooseColour(id))
+    case 'colour':     return run('Move them on', () => admin.chooseColour(id))
     case 'openfinal':  return run('Send everyone into the night', admin.openFinal)
     case 'closefinal': return run('Put the QR code back', admin.closeFinal)
     case 'home':       return run('Everyone rises as stars', () => admin.bringHome(true))
@@ -480,7 +483,7 @@ async function onClick(e) {
       return render()
     case 'ending':
       if (session()?.ending) return
-      if (Date.now() < S.confirmEnding) { S.confirmEnding = 0; return run('Send everyone back in', admin.playEnding) }
+      if (Date.now() < S.confirmEnding) { S.confirmEnding = 0; return run('Play the ending', admin.playEnding) }
       S.confirmEnding = Date.now() + config.confirmSeconds * 1000
       return render()
     case 'letin':  return run('Let in', () => admin.letIn(uid))

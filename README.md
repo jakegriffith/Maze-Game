@@ -1,17 +1,18 @@
 # Maze
 
-A phone game about belonging, made for a digital storytelling class. The Maze™ is a relentlessly cheerful company selling friendship at scale. It introduces strangers, pairs them, groups them in fours, and then turns every one of them down.
+A phone game about belonging, made for a digital storytelling class. The Maze™ is a relentlessly cheerful company selling friendship at scale. It introduces strangers, pairs them, groups them in fours, and then lets every one of them go.
 
 People in the same room scan a QR code on a shared screen. Each gets a maze on their own phone and rolls a small ball through it.
 
 - **Round 1 (2 people):** Find your partner. You don't know who they are, you can't see them, and you can't talk. At first you drift alone; after 10 seconds you begin to sense them: a faint trail of where they just were.
-- **Round 2 (same 2):** You learn their name and may call out loud (but not look at each other's screens).
-- **Then the pair chooses a color together** for their balls.
-- **Round 3 (4):** Your pair joins another pair. You can always see your original partner; the new pair appears only once you've bumped into them. Touching someone **links** you; the round ends when everyone is linked into one group, like a chain of hands.
-- **The results:** nobody passes. Each phone gets "A message from The Maze™" quoting what that person said they wanted in a friend, and turning them down.
-- **Back into The Maze:** when you press it on the dashboard, every phone and the projector are walked into a dark maze on their own, and stay black.
+- **Find them in the room:** you learn their name, hear that you were too slow, then call out for them and sit together. You both press **I found my partner**.
+- **Then each picks a color**, on their own phone. Both are always rejected, and the pair is given another.
+- **Round 2 (4):** Your pair joins another pair. You can always see your original partner; the new pair appears only once you've bumped into them. Touching someone **links** you; the round ends when everyone is linked into one group, like a chain of hands.
+- **The review:** each person is told what share of their group's work they did (real: how far their dot rolled), and that it was unsatisfactory.
+- **Let go:** each person is asked to leave the company, then to return to their seat.
+- **The maze of life:** when you press it on the dashboard, every phone and the projector walk out into a stone maze under a red moon, and hold there. The next group starts from that picture.
 
-The mazes grow as more people share them: 12×12 for 2, 15×15 for 4. Many groups play at once, on a rolling basis. (The old Round 4 battle is switched off; see **The Battle (switched off)** below.)
+The mazes grow as more people share them: 12×12 for 2, 15×15 for 4. Many groups play at once, on a rolling basis. (The old battle is switched off; see **The Battle (switched off)** below.)
 
 ---
 
@@ -26,13 +27,13 @@ The mazes grow as more people share them: 12×12 for 2, 15×15 for 4. Many group
 
 The QR code always points at `phone.html` on whatever site the laptop page is open on, so it never needs updating.
 
-**The demo page** (`jakegriffith.github.io/Maze-Game/demo/`) has quick links to both opening films, the beginning on a phone, and the ending. It never touches the real game. The second opening, *Mandatory Re-training* (`demo/opening-retraining.js`), is only there until the team approves it.
+**The demo page** (`jakegriffith.github.io/Maze-Game/demo/`) has quick links to the opening film (and the first one, no longer used), the beginning on a phone, and the ending. It never touches the real game.
 
-**The laptop page** opens on a title card. Press **Begin** to play the opening film (36 seconds); it ends on the QR code. Add `?qr` to the address to go straight to the QR code. The laptop page has no buttons of its own: the film is controlled from the dashboard (play, pause, back/forward 10 seconds, skip to the QR code, back to the title card). Space and the arrow keys on the projector laptop still work as a backup. Everyone who has typed their name rolls in along the bottom with their name and sleeps until they're let in. When backstage opens **the way back**, the page switches to the night landscape on its own.
+**The laptop page** opens on a title card. Press **Begin** to play the opening film (29 seconds); it ends on the QR code. Add `?qr` to the address to go straight to the QR code. The laptop page has no buttons of its own: the film is controlled from the dashboard (play, pause, back/forward 10 seconds, skip to the QR code, back to the title card). Space and the arrow keys on the projector laptop still work as a backup. Everyone who has typed their name rolls in along the bottom with their name and sleeps until they're let in. When backstage opens **the way back**, the page switches to the night landscape on its own.
 
 **Editing the laptop page:**
 - `TITLE`, `SUBTITLE` at the top of `src/screens/display.js`: the title card (`SUBTITLE` is empty, so there's no smaller line; type one in to add it).
-- The film's captions: `CAPTIONS`, `LETS_GO`, `EPILOGUE` at the top of `src/projector/opening.js` (each with its start and end second).
+- The film's captions: `WORDS` (and their timing, `B`) at the top of `src/projector/opening-retraining.js`.
 - "Scan with your phone.": `SCAN` in `src/projector/lobby.js`.
 - `CORRIDOR`: how thick the maze-QR walls are. Every width from 0.38 to 0.72 was tested to scan at laptop, projector and "back of the room" sizes; 0.45 looks most like a maze. Thinner than 0.38 is untested, so check it with a phone first.
 
@@ -42,33 +43,32 @@ The maze QR keeps the three big corner squares and the small alignment square so
 
 ## The Experience, Start to Finish
 
-1. **The laptop opens on a title card**: *The Maze*, over a slowly drifting maze. Press **Begin** and the opening film plays on the projector: a heartbeat of light in the dark, a dot is born and wakes up, gets put into a big maze, can't see the others, and goes to find friends. It ends with *"The best way out is always with a friend." / "But often the challenge can be to find them."* and then the QR code, with a trampoline and a seesaw on either side.
+1. **The laptop opens on a title card**: *The Maze™*, over a slowly drifting maze with dots finding their way through it. It waits there until you press **Begin**. Then the re-training film plays: a dot is born, dropped into an office chair, and the whole office turns into a maze. *"Otherwise, we’ll have to let you go."* It ends on the QR code, with a trampoline and a seesaw on either side.
 2. **"Hello Players!"** A welcome screen, then **"What should we call you?"** The player types a name. From this first tap on, the phone's screen stays on.
 3. **Your dot is born.** The phone goes dark, a point of light beats (the phone buzzes with it), floods the screen, and a black dot appears with your name under it: *"This is you."* Then it falls asleep: *"Rest here until everyone arrives."* At the same moment, on the projector, your dot rolls in along the bottom of the QR screen with your name and goes to sleep there. Late arrivals (after Start) see *"Rest here. You'll be let in soon."*; once let in and waiting for a partner, *"Rest here. We're finding someone for you."*
 4. **Start** (backstage): the sleeping dots on the projector hop away as people are let in and paired.
 5. **Your dot wakes up**: blinks, stretches, looks around, hops. *"Time to find a friend."* *"You won't see anyone at first. Roll around until you bump into someone."* → **"Let's find a friend"** → *"Waiting for the other person."*
 6. **The maze (Round 1).** Direction pad underneath. After 10 seconds a thin trail shows where your partner just was, never the partner themselves.
 7. **You meet.** Everything holds still, your partner appears, a ring ripples out, the maze's walls fall away, and the two dots roll around each other. *"You found someone."* → *"Their name is Sam."* with both names under the dots → **Continue**.
-8. **"Round 2. Find Sam again in a new maze."** You may call out, but don't look at each other's screens. Ready.
-9. **Round 2**, then **"You found Sam."** *"Now go and find Sam in the room. Sit next to them."* Continue.
-10. **"Choose your color together."** Your two dots, still black, with your names, above six colors. Either partner picks; both tap Ready. Then the dots touch, the color seeps into them and blooms across the screen: *"This is your color." "In the next maze, Sam will always be this color."* → Continue.
+8. **A message from The Maze™**: *"Hey, you took 1 minute and 12 seconds to find your partner. That is well below company expectations."* Continue.
+9. **"Call out Sam’s name. Find them in the room and sit next to them."** Both partners press **I found my partner**; the first waits for the other.
+10. **"Pick a color together!"** Each picks on their own phone. Neither is ever approved: both picks drain away and another color blooms across the screen. *"We’ve assigned you this one."* → Continue.
 11. **"Waiting for another pair."** Your two colored dots side by side.
-12. **Becoming four.** The other pair rolls in from the edge as rings, with their names: *"Noor and Leo are joining you."* The four huddle, a maze grows up around them, and everyone is lifted to a different corner; the others vanish, your partner stays. Then Round 3's rules and Ready. (A pair nobody joined within 60 seconds just sees the maze grow around the two of them.)
-13. **The maze (Round 3).** Your partner is always visible in your color; the other pair appears as rings once you bump into them. **"You found each other."** *"Now go and find Noor and Leo in the room. Sit together."*
-14. **The results.** There is no group conversation any more. A few seconds apart, each phone gets "A message from The Maze™": *"Hey Sam, you asked for “someone kind” in a friend, but you didn’t meet the eligibility criteria…"* There is no button. A quiet line underneath changes every 14 seconds ("Processing your results…", "Thank you for your patience."). The dashboard counts them as **finished**, and they hold there until you send everyone back in.
-15. **Back into The Maze.** When you press **Send everyone back in**, every phone and the projector play the same 15 seconds: *"We’ve reviewed your results. You have not satisfied our requirements."* A button, *Please reenter The Maze*, presses itself. You walk in through a dark doorway, round one corner, and the darkness closes in. *"Be careful."* Then black, until **Reset session**. The words and timing are at the top of `src/ending.js`.
+12. **Becoming four.** The other pair rolls in from the edge as rings, with their names. The four huddle, a maze grows up around them, and everyone is lifted to a different corner; the others vanish, your partner stays. Then Round 2's rules and Ready. (A pair nobody joined within 60 seconds just sees the maze grow around the two of them.)
+13. **The maze (Round 2).** Your partner is always visible in your color; the other pair appears as rings once you bump into them. **"You found each other."**
+14. **Your performance review**: *"You personally contributed 23.4% of your group’s work. We expect 100% from everyone."* The number is real: how far your dot rolled, out of everyone's in the group.
+15. **Let go.** A few seconds apart, each phone gets: *"Hey Sam, you asked for “someone kind” in a friend. Unfortunately, you did not meet our benchmarks. We are asking you to leave the company, effective immediately."* Then *"Please return to your seat."* There is no button. The dashboard counts them as **finished**, and they hold there until you play the ending.
+16. **The maze of life.** When you press **Play the ending**, every phone and the projector play the same 20 seconds: *"Your time with the company has ended."* A button, *Exit the program*, presses itself. You walk in through a dark doorway and round one corner. Then the corridor opens out: its lines become the edges of a stone maze, a red moon comes up, and *"Welcome to the maze of life."* The words and the music go, and the picture (`images/red-moon.jpg`) holds until **Reset session**. Only the moon's glow breathes, very faintly. The words and timing are at the top of `src/ending.js`.
 
-**How groups grow:** after Round 2, a pair joins the longest-waiting other pair to make a group of 4. If nobody is ready within **60 seconds**, the pair carries on to Round 3 as a pair.
+**How groups grow:** after Round 1 and the color, a pair joins the longest-waiting other pair to make a group of 4. If nobody is ready within **60 seconds**, the pair plays Round 2 as two.
 
-A pair that never merged (nobody came within 60 seconds) plays Round 3 as two and gets the same results.
-
-**If someone leaves:** the rest of the group keeps playing, and the round ends when everyone still there is linked. A phone that drops its connection gets 25 seconds to come back. If you're the last one left in Round 1 or 2, you get a button to find someone else (and the dashboard can put you in a group). If you're the last one left in Round 3, you go straight to your results, like everyone else.
+**If someone leaves:** the rest of the group keeps playing, and the round ends when everyone still there is linked. A phone that drops its connection gets 25 seconds to come back. If you're the last one left before Round 2, you get a button to find someone else (and the dashboard can put you in a group). If you're the last one left in Round 2, you're let go straight away, like everyone else.
 
 ### The Battle (switched off)
 
-The old Round 4 battle is still in the code but switched off (`battleEnabled: false` in `src/config.js`). With it on, groups would queue for another team after Round 3 instead of talking, and the **Battle now** and finale buttons would come back. The rules below apply only then.
+The old battle is still in the code but switched off (`battleEnabled: false` in `src/config.js`). With it on, groups would queue for another team after Round 2, and the **Battle now** and finale buttons would come back. The rules below apply only then.
 
-**How battles form:** after Round 3, a group waits for any other group that has also finished Round 3. The team that arrives second is Red. If no other team arrives within 60 seconds, the game ends peacefully.
+**How battles form:** after Round 2, a group waits for any other group that has also finished it. The team that arrives second is Red. If no other team arrives within 60 seconds, the game ends peacefully.
 
 **Battle Rules.** When two players from different teams touch, it's decided in this order:
 1. **Strength in numbers.** Each player counts their own teammates within `allyRadius` (3 cells), including themselves. More wins.
@@ -87,7 +87,8 @@ All wording lives in `src/screens/` and `src/main.js` and can be changed freely.
 - `INTRO_TEXT`, `INTRO_BUTTON` in `src/screens/instructions.js` (the "little dot" screen before the first maze)
 - `COLOUR_TITLE`, `COLOUR_BODY` in `src/screens/colour.js` (choosing a color together)
 - `QUESTION_TITLE`, `QUESTION_TEXT`, `QUESTION_DONE`, `WAIT_FOR_GROUP` in `src/screens/question.js` (the group question)
-- `FIND_PARTNER` in `src/screens/round2.js` and `FIND_GROUP` in `src/screens/group.js` (the "go and find them in the room" lines)
+- `SEEK_TITLE`, `SEEK_BODY`, `SEEK_BUTTON` in `src/screens/round2.js` (finding your partner in the room)
+- `CHECKIN_TEXT`, `WORK_TEXT`, `REJECT_TEXT`, `SEAT` in `src/whispers.js` (too slow, your review, being let go, back to your seat)
 - `FINAL_WAIT` in `src/screens/final.js` (waiting for the way back)
 - The way back's words: `SAY`, `HINT`, `ARRIVE`, `ALL_HOME`, `SEAT`, `LOOK` at the top of `src/scenes/light.js`
 - The other scenes' words sit at the top of each file in `src/scenes/` (arrive.js, meeting.js, bloom.js, four.js); the resting lines before Round 1 are `REST_*` in `src/main.js`
@@ -105,7 +106,8 @@ Every tunable number is in `src/config.js`:
 - `showPeacefulInFinale` (true): include peaceful groups in the finale
 - `trailDelaySeconds` (10), `trailLagSeconds` (1.5), `trailLengthSeconds` (2.5): the Round 1 trail: when it starts, how far behind the partner it runs, and how long it is
 - `accelSeconds` (1.0): how long holding a direction takes to reach top speed in the battle
-- `accelerateAllRounds` (false): set to true to make Rounds 1–3 speed up gradually too
+- `accelerateAllRounds` (false): set to true to make Rounds 1–2 speed up gradually too
+- `colourTakenChance` (1): how often both color picks are rejected (1 = always)
 - `allyRadius` (3), `tieMargin` (0.5), `bounceCells` (1.5), `conversionImmunitySeconds` (1.0): the battle rules above
 - `conversionNoticeSeconds` (3): how long "You're on Blue now." stays above the pad
 - `red`, `blue`: team colours
@@ -121,8 +123,8 @@ The top of the dashboard is **the show, in order**: five numbered steps, each wi
 1. **Reset session** (click twice to confirm). Clears everything from last time; every open phone goes back to the beginning.
 2. **The opening film.** Buttons: *Play the opening from the start*, *Pause* / *Carry on playing*, *Back 10 s*, *Forward 10 s*, *Skip to the QR code*, *Back to the title card*. The status line says what the projector is showing ("Playing the film: 0:42 of 1:36"), or that the projector page isn't open.
 3. **Start.** People who scan in wait at the gate (listed under *At the gate*). Press Start when most are in: everyone is paired and Round 1 begins. Later arrivals wait under *Scanned in after Start*: press **Let in** next to a name, or **Let everyone in**.
-4. **Is everyone finished?** A live count: *31 finished · 6 still playing · 2 waiting*. *Waiting* means they aren't in a group: pair them, or put them in one. If a pair is stuck choosing a color, press **Choose for them** on its row.
-5. **The ending: back into The Maze.** Press it twice. It takes everyone at once, wherever they are, and can't be stopped. Afterwards every phone and the projector are black until you press **Reset session**, so wait until phones are put away. The music comes from the projector laptop; phones are silent.
+4. **Is everyone finished?** A live count: *31 finished · 6 still playing · 2 waiting*. *Waiting* means they aren't in a group: pair them, or put them in one. If a pair is stuck finding each other in the room or picking a color, press **Move them on** on its row.
+5. **The ending: out into the maze of life.** Press **Play the ending** twice, once people are back in their seats. It takes everyone at once, wherever they are, and can't be stopped. Afterwards the red moon holds on every phone and the projector until you press **Reset session**, so don't press that until the next group has taken over. The music comes from the projector laptop and fades out as the picture settles; phones are silent.
 
 **What you can see:**
 - **The steps**: what the projector shows, whether the game has started, and how many people have finished.
@@ -134,11 +136,11 @@ The top of the dashboard is **the show, in order**: five numbered steps, each wi
 | Button | Tick | What happens |
 |---|---|---|
 | **Pair these two people** | two people (gate, Holding, alone, or waiting for a partner) | They start Round 1 together. |
-| **Join these two pairs** | two pairs in Round 2 or 3 | They become a group of 4 in Round 3. |
+| **Join these two pairs** | two pairs that have found each other | They become a group of 4 in Round 2. |
 | **Put them in this group** | one person (alone, late, or the odd one out) + a pair or group | They join it. If the group is waiting between rounds, they wait with them. |
 
 Buttons on each row:
-- **Stop waiting** (lobby): a pair waiting to merge carries on to Round 3, or a team waiting for a battle gets the peaceful ending, without waiting out the 60 seconds.
+- **Stop waiting** (lobby): a pair waiting to merge carries on to Round 2, or a team waiting for a battle gets the peaceful ending, without waiting out the 60 seconds.
 - **End this round** (room): a finding round counts as found; a battle ends as it stands ("Mostly Blue." / "Mostly Red.", or "Half Red, half Blue." if even).
 - **Remove** (next to a ○): takes someone who dropped out out of their room for good.
 
@@ -146,7 +148,7 @@ Buttons on each row:
 
 This only applies while the battle is switched on; otherwise its buttons are hidden and the way back takes its place on the projector.
 
-Every battle is recorded as it's played: each player's path (about 4 points a second), their name, the team they started on, and where and when they changed team. Groups that end peacefully (no other team came) are recorded from their Round 3. Recordings belong to the session, not the room, so they survive after rooms are deleted. **Reset session** clears them.
+Every battle is recorded as it's played: each player's path (about 4 points a second), their name, the team they started on, and where and when they changed team. Groups that end peacefully (no other team came) are recorded from their Round 2. Recordings belong to the session, not the room, so they survive after rooms are deleted. **Reset session** clears them.
 
 **Show finale** turns the laptop page into one tile per finished game, arranged to fill the screen, whether there's 1 or 8:
 - the maze in thin grey lines;
@@ -219,7 +221,7 @@ To watch a session live, open the Firebase console → **Realtime Database → D
 ```
 /lobby/waiting              one slot: the person waiting for a Round 1 partner
 /lobby/groups/{roomId}      pairs waiting to merge after Round 2: size, stage, since
-/lobby/battles/{roomId}     teams waiting for an opponent after Round 3: size, stage, since
+/lobby/battles/{roomId}     teams waiting for an opponent after Round 2: size, stage, since
 /lobby/session              open, startedAt, epoch (set by backstage; missing = not started)
 /lobby/people/{uid}         people not in a room: name, since (+ alone, or let / room from backstage)
 /lobby/rooms/{roomId}       list of rooms, so backstage can find them
@@ -291,7 +293,7 @@ src/
     waiting.js          "Waiting for someone." / "Waiting for Sam."
     instructions.js     Round 1 instructions
     round2.js           Partner's name + Round 2 instructions + Ready
-    group.js            Round 3: who's in your group + instructions + Ready
+    group.js            Round 2: who's in your group + instructions + Ready
     battle.js           Round 4: your team, the rules + Ready
     message.js          "You found someone.", the ending, "…left.", errors
 ```
@@ -327,7 +329,7 @@ src/
    - Maze sizes (`mazeSizes` in `src/config.js`).
    - Is 60 seconds the right wait for another group or team (`mergeWaitSeconds`)?
    - Team colours (`red`, `blue` in `src/config.js`).
-3. **Try the dashboard once with real phones** before the class, including Reset, the film buttons, Send everyone back in.
+3. **Try the dashboard once with real phones** before the class, including Reset, the film buttons and Play the ending.
 
 ### Things to Know on the Day
 - Press **Reset session** backstage before people arrive, then **Start** when you're ready.

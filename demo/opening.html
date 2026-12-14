@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>The opening film</title>
   <!-- Plays either opening film, with its music. Never connects to the real game.
-       opening.html?v=current     the one in the game (src/projector/opening.js)
-       opening.html?v=retraining  the new one (demo/opening-retraining.js), demo only -->
+       opening.html?v=retraining  the one in the game (src/projector/opening-retraining.js)
+       opening.html?v=current     the first one (src/projector/opening.js), no longer in the game -->
   <link rel="stylesheet" href="demo.css" />
   <style>
     html, body { overflow: hidden; background: #f5f0e8; }
@@ -37,8 +37,8 @@
     <button id="play">Play</button>
   </div>
   <div id="bar">
-    <button data-v="current">Current</button>
-    <button data-v="retraining">Re-training (new)</button>
+    <button data-v="current">First version</button>
+    <button data-v="retraining">Re-training (in the game)</button>
     <span class="gap"></span>
     <button id="restart">Start over</button>
     <button id="back">Back 5 s</button>
@@ -53,7 +53,7 @@
 <script type="module">
 // Always the newest films: browsers keep old copies for up to 10 minutes otherwise
 const version = await fetch('../version.txt', { cache: 'no-store' }).then((r) => r.text()).catch(() => Date.now())
-const [current, retraining] = await Promise.all([import(`../src/projector/opening.js?${version}`), import(`./opening-retraining.js?${version}`)])
+const [current, retraining] = await Promise.all([import(`../src/projector/opening.js?${version}`), import(`../src/projector/opening-retraining.js?${version}`)])
 
 const FILMS = { current, retraining }
 const $ = (id) => document.getElementById(id)

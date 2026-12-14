@@ -1,14 +1,14 @@
 // Laptop / projector screen (index.html), drawn on a 1920×1080 stage that
 // scales to fit the window.
 //
-//   Title card  → Begin → the opening film (src/projector/opening.js)
+//   Title card  → Begin → the opening film (src/projector/opening-retraining.js)
 //   → the QR screen: scan to join; everyone who has typed their name rolls in
 //     and sleeps along the bottom (src/projector/lobby.js)
 //   → when backstage opens the way back: the night landscape with everyone's
 //     dot heading for the light, and the stars at the end (src/projector/light.js)
 //
 // The film's music: audio/opening.mp3 (optional; if it's missing the film
-// just plays silently). It follows the film's clock (see syncAudio).
+// just plays silently). The picture follows the music (see filmStep).
 //
 // index.html?qr skips straight to the QR screen. The film is started, paused,
 // skipped and replayed from the dashboard (backstage.html); this page stays clean.
@@ -20,10 +20,12 @@
 import QRCode from 'qrcode'
 import { config } from '../config.js'
 import { generateMaze } from '../maze.js'
-import { drawTitle, drawFilm, FILM_END, musicLevel } from '../projector/opening.js'
+import { drawTitle } from '../projector/opening.js'
+import { drawFilm, FILM_END, musicLevel } from '../projector/opening-retraining.js'
 import { createLobby } from '../projector/lobby.js'
 import { createLight } from '../projector/light.js'
 import { playEnding } from '../ending.js'
+import { keepScreenOn } from '../wakelock.js'
 
 // ── Words ─────────────────────────────────────────────────────────────
 
@@ -105,6 +107,7 @@ export function mazeQrSvg(text) {
 // ── The stage ─────────────────────────────────────────────────────────
 
 const params = new URLSearchParams(window.location.search)
+keepScreenOn()   // after the first click, the laptop doesn't dim (the last image has to hold)
 const cv = document.getElementById('stage')
 const ctx = cv.getContext('2d')
 function size() {
@@ -147,19 +150,23 @@ const beginBtn = card.querySelector('button')
 beginBtn.textContent = BEGIN
 beginBtn.addEventListener('click', () => { setMode('film'); syncAudio(true) })
 
-// The film's music. Follows the film clock: plays while the film plays,
-// pauses with it, jumps when the film is skipped (re-syncs if it drifts more
-// than 0.3 s), stops at the end of the film or when the QR screen takes over.
+// The film's music: plays while the film plays, pauses with it, stops at the
+// end of the film or when the QR screen takes over. It plays straight through:
+// it's only ever moved when the film is started or skipped (filmJumped), and
+// the picture follows it (filmStep), so a slow laptop can't make it skip.
 // A missing or broken file is ignored, silently.
 const AUDIO_SRC = 'audio/opening.mp3'
-const AUDIO_DRIFT = 0.3
 const audio = new Audio()
 audio.preload = 'auto'
 let audioBroken = false
 let audioPending = false
 let audioTried = -1e9
+let filmJumped = false
 audio.addEventListener('error', () => { audioBroken = true })
-audio.src = AUDIO_SRC
+// Fetched whole, so skipping always works and the wifi can't interrupt it
+fetch(AUDIO_SRC).then(r => (r.ok ? r.blob() : Promise.reject(r.status)))
+  .then(b => URL.createObjectURL(b), () => AUDIO_SRC)
+  .then(src => { audio.src = src })
 function syncAudio(gesture = false) {
   if (audioBroken) return
   try {
@@ -171,12 +178,14 @@ function syncAudio(gesture = false) {
     }
     const end = audio.duration
     if (end && V.filmT >= end - 0.05) { if (!audio.paused) audio.pause(); return }   // the music is shorter than the film
-    audio.volume = musicLevel(V.filmT)       // e.g. drops out during the rain
-    if (audio.readyState >= 1 && Math.abs(audio.currentTime - V.filmT) > AUDIO_DRIFT) audio.currentTime = V.filmT
+    audio.volume = musicLevel(V.filmT)
+    if (filmJumped && audio.readyState >= 1) { audio.currentTime = V.filmT; filmJumped = false }
     // start it (at most once a second if the browser refuses, e.g. no click on this page yet)
     if (audio.paused && !audioPending && (gesture || performance.now() - audioTried > 1000)) {
       audioPending = true
       audioTried = performance.now()
+      // (the browser may have refused at first: join in where the picture has got to)
+      if (audio.readyState >= 1 && Math.abs(audio.currentTime - V.filmT) > 0.3) audio.currentTime = V.filmT
       const p = audio.play()
       if (p && p.then) p.then(() => { audioPending = false }, () => { audioPending = false })
       else audioPending = false
@@ -184,9 +193,23 @@ function syncAudio(gesture = false) {
   } catch { /* never let the music stop the film */ }
 }
 
+// Move the film on by dt, nudged toward wherever the music has got to
+function filmStep(dt) {
+  let step = dt
+  if (!audioBroken && !audio.paused && !audio.seeking && !filmJumped && audio.readyState > 2) {
+    const ahead = audio.currentTime - V.filmT
+    step = Math.abs(ahead) > 0.5 ? ahead : dt + Math.max(-dt * 0.5, ahead * 0.1)
+  }
+  V.filmT = Math.max(0, V.filmT + step)
+}
+function jumpFilm(t) {
+  V.filmT = Math.max(0, Math.min(FILM_END, t))
+  filmJumped = true
+}
+
 function setMode(mode) {
   V.mode = mode
-  if (mode === 'film') { V.filmT = 0; V.paused = false }
+  if (mode === 'film') { jumpFilm(0); V.paused = false }
   if (mode === 'qr') V.qrSince = performance.now()
   card.style.display = mode === 'title' && !lightOpen() ? '' : 'none'
   syncStart()
@@ -221,8 +244,8 @@ startBtn.addEventListener('click', async () => {
 const COMMANDS = {
   play:    () => setMode('film'),
   pause:   () => { if (V.mode === 'film') V.paused = !V.paused },
-  back:    () => { if (V.mode === 'film') V.filmT = Math.max(0, V.filmT - 10) },
-  forward: () => { if (V.mode === 'film') V.filmT = Math.min(FILM_END, V.filmT + 10) },
+  back:    () => { if (V.mode === 'film') jumpFilm(V.filmT - 10) },
+  forward: () => { if (V.mode === 'film') jumpFilm(V.filmT + 10) },
   qr:      () => setMode('qr'),
   title:   () => setMode('title'),
 }
@@ -234,8 +257,8 @@ window.addEventListener('keydown', (e) => {
 })
 let reportState = () => {}
 
-// The ending (backstage, step 5): the projector walks into the dark with the
-// phones, with the music, and stays black until Reset.
+// The ending (backstage, step 5): the projector walks out into the stone maze
+// with the phones, with the music, and holds on the red moon until Reset.
 const endingMusic = new Audio('audio/ending.mp3')
 endingMusic.preload = 'auto'
 let ending = null
@@ -249,7 +272,7 @@ function followEnding(e, now) {
   const late = now - (e.at || 0) > config.endingLateSeconds * 1000
   if (first && late) return                // left over from earlier: this page was just opened
   if (V.mode === 'film') setMode('qr')     // so the film and its music don't carry on underneath
-  ending = playEnding(document.body, { big: true, music: endingMusic, black: late })
+  ending = playEnding(document.body, { big: true, music: endingMusic, late })
   reportState()
 }
 
@@ -269,7 +292,7 @@ function frame(now) {
     }
     if (V.mode === 'title') return drawTitle(ctx, now / 1000)
     if (V.mode === 'film') {
-      if (!V.paused) V.filmT += dt
+      if (!V.paused) filmStep(dt)
       if (V.filmT >= FILM_END) setMode('qr')
       else return drawFilm(ctx, V.filmT)
     }

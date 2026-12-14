@@ -1,5 +1,5 @@
-// DEMO ONLY: a second opening film, waiting for the team's approval. The real
-// game still plays src/projector/opening.js. Watch both in demo/opening.html.
+// The opening film (Dec 13 2026: it replaced the first one, which is kept in
+// opening.js along with the title card). Watch both in demo/opening.html.
 //
 // The audience works for the company, and The Maze™ is their mandatory
 // re-training. Drawn on a 1920×1080 stage, 29 seconds. The shots marked * are
@@ -19,10 +19,9 @@
 //
 // The office and the maze are one scene, seen through one camera (see cam):
 // tilted like a doll's house at first, straight down at the end.
-// Same exports as src/projector/opening.js (drawFilm, FILM_END, musicLevel),
-// so it can be swapped in later.
+// Same exports as opening.js (drawFilm, FILM_END, musicLevel), so either can play.
 
-import { clamp, seg, io, inC, outBack, hump } from '../src/projector/util.js'
+import { clamp, seg, io, inC, outBack, hump } from './util.js'
 
 // ── Words ─────────────────────────────────────────────────────────────
 

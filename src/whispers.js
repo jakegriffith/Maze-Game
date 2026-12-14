@@ -2,9 +2,10 @@
 // They tell people, in small ways and big ones, that they don't really
 // belong with the people they're with.
 //
-//   Small digs   — one short line above the pad during Rounds 1 and 2
+//   Small digs   — one short line above the pad during Round 1
 //                  (each phone picks its own, seeded by its uid; config.digChance)
-//   The secret   — Round 3 onward: "you were sorted into the wrong group".
+//   Reviews      — after each round, and being let go at the end
+//   The secret   — (switched off) in the last round: "you were sorted into the wrong group".
 //                  A full-screen card, hold to read (so neighbours can't read
 //                  it). Everyone gets it at a different moment, except one
 //                  person per group (the "stayer"), who is told they fit in
@@ -27,15 +28,6 @@ export const DIGS_ROUND1 = [
   'Everyone else seems to be doing fine.',
   'Some participants take longer to be liked. This is normal for you.',
 ]
-// Round 2 (named): {name} is your partner
-export const DIGS_ROUND2 = [
-  'Our records suggest you could do better than {name}.',
-  '{name} tested as average. We thought you should know.',
-  'Feedback from {name}: you’re a bit much.',
-  '{name} requested someone else first.',
-  '{name} has asked about other options.',
-]
-
 export const SECRET_LABEL = 'A private message for you.'
 export const HOLD = 'Hold here to read'
 export const OK = 'Okay'
@@ -77,21 +69,32 @@ export const ALONE_LINES = [
 // The stayer, once everyone else has left the circle
 export const STAYER_LAST = 'Waiting for your group.'
 
-// After Round 1 (everyone, whatever their time): a concerned check-in.
+// After Round 1 (everyone, whatever their time): you did badly.
 // {time} is how long this phone took to find its partner, in words.
 export const CHECKIN_TEXT =
-  'Hey, you took {time} to find your friend.\n\n' +
-  'Just checking in to make sure you’re okay?\n\n' +
-  'It took you so long it didn’t feel like you’re really looking for them.\n\n' +
-  'Let’s see if we can increase that effort next time!!!'
+  'Hey, you took {time} to find your partner.\n\n' +
+  'That is well below company expectations. It didn’t feel like you were really looking for them.\n\n' +
+  'Let’s see if you can show a little more effort in person!'
 export const CHECKIN_BUTTON = 'Continue'
 
-// After Round 2 (everyone, still in the pair)
-export const CHECKIN2_TEXT =
-  'Hey, just checking in!\n\n' +
-  'You’ve only met 40% of our social connection standards.\n\n' +
-  'Is there any particular reason you’re experiencing repeated difficulties?\n\n' +
-  'If you don’t improve in this next round, you may lose your friendship benefits.'
+// After the maze for four: {share} is how far this phone's dot rolled, as a
+// share of everyone's in the group (so no two people get the same message)
+export const WORK_TEXT =
+  'Your performance review is in!\n\n' +
+  'You personally contributed {share} of your group’s work.\n\n' +
+  'We expect 100% from everyone.\n\n' +
+  'Your conduct has been marked as unsatisfactory.'
+
+// mine: my distance; all: everyone's, mine included (undefined = not known,
+// counted as average). spare: 0–1, used only if nobody moved at all.
+export function workShare(mine, all, spare) {
+  const known = all.filter((d) => typeof d === 'number')
+  const sum = known.reduce((a, b) => a + b, 0)
+  const total = known.length ? sum * all.length / known.length : 0
+  const share = total > 0 ? mine / total * 100 : 11 + spare * 18
+  return `${share.toFixed(1)}%`
+}
+export const workText = (share) => WORK_TEXT.replace('{share}', share)
 
 export function timeInWords(seconds) {
   const t = Math.max(1, Math.round(seconds))
@@ -103,23 +106,17 @@ export function timeInWords(seconds) {
 }
 export const checkinText = (seconds) => CHECKIN_TEXT.replace('{time}', timeInWords(seconds))
 
-// The ending (after Round 3, everyone): your dot rolls in with a message
-// that quotes what you typed at the start. {name} and {wish} are filled in.
+// After that (everyone, each at their own moment): your dot rolls in with a
+// message that lets you go. It quotes what you typed at the start: {name} and
+// {wish} are filled in.
 export const REJECT_LABEL = 'A message from The Maze™'
 export const REJECT_TEXT =
-  'Hey {name}, you asked for “{wish}” in a friend, but you didn’t meet the ' +
-  'eligibility criteria for peer connection here at The Maze™.\n\n' +
-  'We’ve decided you’re not quite ready for a friend this time.\n\n' +
-  'Please stay where you are while we process your results.\n\n' +
-  'We look forward to your improved performance.'
-// Under it, changing now and then, until backstage moves everyone on
-export const RESULTS_LINES = [
-  'Processing your results…',
-  'Thank you for your patience.',
-  'Your results are important to us.',
-  'Please remain where you are.',
-  'Someone will be with you shortly.',
-]
+  'Hey {name}, you asked for “{wish}” in a friend.\n\n' +
+  'Unfortunately, you did not meet our benchmarks.\n\n' +
+  'We are asking you to leave the company, effective immediately.\n\n' +
+  'We wish you every success.'
+// Then this comes up at the bottom and stays until the ending is started
+export const SEAT = 'Please return to your seat.'
 
 export function rejectText(name, wish) {
   const w = String(wish || '').trim().replace(/[.!?…\s]+$/, '') || 'someone'
@@ -139,12 +136,10 @@ function hash(str) {
 // A number 0–1 for this phone and this purpose
 export const rand = (uid, key) => hash(`${uid}|${key}`)
 
-// One dig for this phone and round (or null: not everyone gets one)
-export function digFor(uid, round, name, chance) {
-  if (rand(uid, `dig${round}`) >= chance) return null
-  const list = round === 1 ? DIGS_ROUND1 : DIGS_ROUND2
-  const line = list[Math.floor(rand(uid, `dig${round}-pick`) * list.length)]
-  return line.replace('{name}', () => name || 'them')
+// One dig for this phone (or null: not everyone gets one)
+export function digFor(uid, chance) {
+  if (rand(uid, 'dig1') >= chance) return null
+  return DIGS_ROUND1[Math.floor(rand(uid, 'dig1-pick') * DIGS_ROUND1.length)]
 }
 
 // The one person in the group who never gets the secret (every phone agrees)

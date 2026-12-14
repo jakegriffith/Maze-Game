@@ -1,24 +1,25 @@
-// Round 2 brief: find your partner again, by name this time.
-// (Their name was revealed at the end of the meeting scene.)
-// onReady() when the player taps Ready.
+// After Round 1: you know your partner's name; now find them in the room.
+// onFound() when the player says they're together.
+// (Both partners press it; main.js waits for the other.)
 
-// Shown under "You found Sam." after Round 2: go and sit with them
-export const FIND_PARTNER = (name) => `Please locate ${name} in the room and sit next to them.`
+import { joinNames } from '../scenes/kit.js'
 
-export function mountRound2(container, partnerName, onReady) {
+const SEEK_TITLE  = (name) => `Call out ${name}’s name.`
+const SEEK_BODY   = 'Find them in the room and sit next to them.'
+const SEEK_BUTTON = 'I found my partner'
+export const SEEK_WAIT = (names) => `Waiting for ${joinNames(names)} to confirm.`
+
+export function mountSeek(container, names, onFound) {
   container.innerHTML = `
     <div class="screen-inner">
-      <p class="screen-body">Round 2</p>
-      <p class="screen-label screen-name"></p>
-      <p class="screen-body">
-        <span class="moved"></span> has been moved.<br>
-        This time, calling out is permitted.<br>
-        Please don’t look at each other’s screens.
-      </p>
-      <button>Ready</button>
+      <p class="screen-label"></p>
+      <p class="screen-body"></p>
+      <button></button>
     </div>
   `
-  container.querySelector('.screen-name').textContent = `Find ${partnerName} again.`
-  container.querySelector('.moved').textContent = partnerName
-  container.querySelector('button').addEventListener('click', onReady, { once: true })
+  container.querySelector('.screen-label').textContent = SEEK_TITLE(joinNames(names) || 'your partner')
+  container.querySelector('.screen-body').textContent = SEEK_BODY
+  const btn = container.querySelector('button')
+  btn.textContent = SEEK_BUTTON
+  btn.addEventListener('click', onFound, { once: true })
 }

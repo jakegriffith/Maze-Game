@@ -1,5 +1,5 @@
-// Back into The Maze: the first-person walk into a dark maze, used by the
-// ending demos (demo/endings.html). Taken from demo/reenter.html.
+// The first-person walk into a dark maze, used by the ending (src/ending.js)
+// and its demos (demo/endings.html). Taken from demo/reenter.html.
 //
 // Outside: thin black lines on paper, one dark doorway. Inside: pale lines on
 // black, lit only by what you carry. The maze and the route are always the
@@ -135,8 +135,9 @@ export function createWalk(seed = SEED) {
     return { d: MAXD, hit: false, enter, exit, exitX }
   }
 
-  function draw(ctx, W, H, { s = 0, reach = 5.5, lamp = 1, turn = 0, door = 0, step = 2, bob = true } = {}) {
-    s = clamp(s, 0, total - 0.6)
+  // What you see from s, in px: where the eye level is, how big things are, and
+  // one ray per slice
+  function look(W, H, { s, turn = 0, step = 2, bob = true }) {
     const [px, py] = smooth(s)
     const [ax, ay] = smooth(s + 0.9)
     const ang = Math.atan2(ay - py, ax - px) + Math.PI * turn
@@ -148,10 +149,6 @@ export function createWalk(seed = SEED) {
     const wide = clamp((W / H - 0.6) / 0.9, 0, 1)
     const proj = H * (0.85 + 0.2 * wide)
     const f = proj / (2.3 - 1.1 * wide)          // px from the eye to the picture
-
-    ctx.fillStyle = rgb(PAPER)
-    ctx.fillRect(0, 0, W, H)
-
     const cols = Math.ceil(W / step)
     const hits = new Array(cols)
     for (let i = 0; i < cols; i++) {
@@ -162,6 +159,34 @@ export function createWalk(seed = SEED) {
       r.h = r.hit ? proj / Math.max(0.05, r.d) : 0
       hits[i] = r
     }
+    return { py, unit, hz, proj, cols, hits }
+  }
+
+  // The lines of a straight corridor seen from s, as [x0, y0, x1, y1] in px:
+  // A = the left wall, B = the wall ahead (the furthest), C = the right wall
+  function corridor(W, H, { s, step = 2 }) {
+    const { hz, hits } = look(W, H, { s, step })
+    const runs = []
+    hits.forEach((r, i) => {
+      const x = i * step + step / 2, last = runs[runs.length - 1]
+      if (last && last.plane === r.plane) { last.x1 = x; last.h1 = r.h; last.d = Math.max(last.d, r.d) }
+      else runs.push({ plane: r.plane, x0: x, x1: x, h0: r.h, h1: r.h, d: r.d })
+    })
+    const b = runs.reduce((m, r, i) => (r.d > runs[m].d && i > 0 && i < runs.length - 1 ? i : m), Math.min(1, runs.length - 1))
+    const B = runs[b], A = runs[b - 1], C = runs[b + 1]
+    if (!A || !C) return {}
+    const top = (r) => [r.x0, hz - r.h0 / 2, r.x1, hz - r.h1 / 2]
+    const bottom = (r) => [r.x0, hz + r.h0 / 2, r.x1, hz + r.h1 / 2]
+    const upright = (x, h) => [x, hz - h / 2, x, hz + h / 2]
+    return { Atop: top(A), Abottom: bottom(A), Btop: top(B), Bbottom: bottom(B), Ctop: top(C), Cbottom: bottom(C), AB: upright(B.x0, B.h0), BC: upright(C.x0, C.h0) }
+  }
+
+  function draw(ctx, W, H, { s = 0, reach = 5.5, lamp = 1, turn = 0, door = 0, step = 2, bob = true } = {}) {
+    s = clamp(s, 0, total - 0.6)
+    const { py, unit, hz, proj, cols, hits } = look(W, H, { s, turn, step, bob })
+
+    ctx.fillStyle = rgb(PAPER)
+    ctx.fillRect(0, 0, W, H)
 
     // under the roof everything between floor and ceiling is dark
     ctx.fillStyle = rgb(NIGHT)
@@ -227,7 +252,7 @@ export function createWalk(seed = SEED) {
   // for words drawn on top, which go from black to pale
   const indoors = (s) => { const y = smooth(clamp(s, 0, total - 0.6))[1]; return clamp(1 - (y - M) / 1.2, 0, 1) }
 
-  return { draw, indoors, total, doorAt: START_OUT, route }
+  return { draw, corridor, indoors, total, doorAt: START_OUT, route }
 }
 
 // 'rgb(...)' between ink (k = 0) and pale (k = 1)

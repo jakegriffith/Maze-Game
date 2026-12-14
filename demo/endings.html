@@ -99,7 +99,7 @@
     <h2>Words before you go in</h2>
     <div id="before"></div>
     <h2>Words on the way in</h2>
-    <p class="fine" style="margin:0 0 6px">The number is how many seconds into the walk the line appears. In A, a line later than “until it’s black” appears in the dark. Empty a line to leave it out.</p>
+    <p class="fine" style="margin:0 0 6px">The number is how many seconds into the walk the line appears. Empty a line to leave it out.</p>
     <div id="lines"></div>
 
     <div class="low">
@@ -112,7 +112,7 @@
 
 <script type="module">
 // Three endings to try out (demo only; the game doesn't use this page).
-//   A. The walk            the button presses itself; you're walked in; the light dies
+//   A. The maze of life    you're let go, walked in, and the corridor opens into the stone maze (in the game)
 //   B. The door            you're pulled through the doorway and it shuts behind you
 //   C. You walk yourself in  hold to walk; the light dies; you walk on in the dark
 // The maze itself is drawn by src/darkwalk.js.
@@ -147,16 +147,17 @@ const ORIGINAL = {
   },
 }
 const ABOUT = {
-  A: 'The walk. The button presses itself. You’re walked in and round one corner while the darkness closes in. The last words come in the dark. This is the one in the game.',
+  A: 'The maze of life. You’re let go, and walked in and round one corner. Then the corridor opens out into the stone maze under the red moon, which the next group starts from. This is the one in the game.',
   B: 'The door. The quick one. You’re pulled inside and turned around, and the doorway slides shut on the last of the light.',
   C: 'You walk yourself in. Hold your finger on the screen to walk. The light dies and you’re still walking, in total darkness, until nothing responds.',
 }
-const NAMES = { A: 'A. Walk', B: 'B. Door', C: 'C. Hold' }
+const NAMES = { A: 'A. Moon', B: 'B. Door', C: 'C. Hold' }
 const HOLD_HINT = 'Hold to walk.'
 const BLACK_AFTER = 5            // demo only: seconds of black before the settings come back
+const HOLD_AFTER = 30            // …and of the red moon, in A (press × to stop sooner)
 
 const copy = (o) => JSON.parse(JSON.stringify(o))
-const KEY = 'maze-endings-2'
+const KEY = 'maze-endings-3'
 let saved = {}
 try { saved = JSON.parse(localStorage.getItem(KEY)) || {} } catch { /* private window */ }
 const S = { version: saved.version || 'A', screen: saved.screen || 'phone', set: Object.assign(copy(ORIGINAL), saved.set) }
@@ -194,7 +195,7 @@ music.preload = 'auto'
 let ending = null               // version A, while it plays
 let t0 = null, last = 0, held = 0, holding = false, lineAt = -1, lineTimer = 0
 
-const total = (c) => c.before + c.stand + c.walk
+const total = (c) => (S.version === 'A' ? endingLength(c) : c.before + c.stand + c.walk)
 
 function play() {
   size()
@@ -252,7 +253,7 @@ function tick(now) {
   const step = S.screen === 'phone' ? 2 : 3
   if (t0 === null) { if (W) walk.draw(ctx, W, H, { s: 0, step }); return }
   const c = cur(), t = (now - t0) / 1000
-  if (ending) { if (t > Math.max(endingLength(c), ...c.lines.filter(l => l[1]).map(l => c.before + c.stand + l[0] + 4)) + BLACK_AFTER) stop(); return }
+  if (ending) { if (t > endingLength(c) + HOLD_AFTER) stop(); return }
 
   // 1. the words on paper; the button presses itself
   const n = $('msgs').children.length
@@ -324,12 +325,13 @@ $('play').addEventListener('click', play)
 const SLIDERS = [
   ['before', 'Words before you go in', 3, 15, 0.5, ' s'],
   ['stand', 'Standing at the doorway', 0, 5, 0.5, ' s'],
-  ['walk', 'Going in, until it’s black', 4, 45, 0.5, ' s'],
+  ['walk', 'Going in', 4, 45, 0.5, ' s'],
+  ['open', 'The corridor opening out', 3, 12, 0.5, ' s'],
   ['speed', 'Walking speed', 0.6, 2.6, 0.05, ''],
   ['dims', 'Light starts dying', 0, 0.8, 0.05, '%'],
 ]
 const shown = (key, v) => key === 'dims' ? `${Math.round(v * 100)}% of the way in` : key === 'speed' ? v.toFixed(2) : `${v} s`
-const showTotal = () => { $('total').textContent = `${Math.round(total(cur()))} seconds, then black` }
+const showTotal = () => { $('total').textContent = `${Math.round(total(cur()))} seconds, then ${S.version === 'A' ? 'the red moon holds' : 'black'}` }
 
 function field(value, cls, onInput, type = 'text') {
   const i = document.createElement('input')
@@ -355,7 +357,8 @@ function panel() {
 
   $('sliders').innerHTML = ''
   for (const [key, name, min, max, step] of SLIDERS) {
-    if (S.version === 'B' && key === 'speed') continue      // you're pulled: the timing sets the speed
+    if (S.version !== 'C' && key === 'speed') continue      // A and B: the timing sets the speed
+    if (S.version !== 'A' && key === 'open') continue
     const l = document.createElement('label'); l.className = 'slide'
     const b = document.createElement('b'); b.textContent = shown(key, c[key])
     const i = document.createElement('input'); Object.assign(i, { type: 'range', min, max, step }); i.value = c[key]

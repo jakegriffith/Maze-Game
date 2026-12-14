@@ -1,7 +1,7 @@
 export const config = {
   // Must match version.txt (both bumped on every push). The dashboard compares
   // them to tell you when it's running an old copy and needs a hard reload.
-  version: '2026-12-12.10',
+  version: '2026-12-13.1',
 
   // Maze
   gridSize: 12,        // cells per side in solo mode (multiplayer: see mazeSizes)
@@ -42,15 +42,16 @@ export const config = {
     [12, 22],  // bigger battles (if teams ever arrive larger)
   ],
 
-  // After Round 2 each pair chooses a colour together (user-requested colours)
+  // After Round 1 each pair chooses a colour (user-requested colours)
   pairColours: ['#b3261e', '#1f4e9c', '#2e7d4f', '#b8860b', '#6a3d9a', '#111111'],
-  colourTakenChance: 0.3,  // different picks: chance the pair gets a colour neither chose anyway
+  colourTakenChance: 1,    // chance both picks are rejected and the pair is given a colour neither chose
+                           // (1 = always; lower = sometimes one partner's pick wins)
 
   // Private messages ("whispers", src/whispers.js). The secret "wrong group"
-  // message comes this long after Round 3 starts, plus a random part of the spread
+  // message comes this long after the last round starts, plus a random part of the spread
   whisperStartSeconds: 20,
   whisperSpreadSeconds: 150,
-  digChance: 0.7,          // chance of each small dig (Round 1, Round 2, waiting)
+  digChance: 0.7,          // chance of a small dig during Round 1
 
   // The opening film's music (index.html); missing file = silent film
   filmAudio: 'audio/opening.mp3',
@@ -66,15 +67,15 @@ export const config = {
   battleEnabled: false,  // the old Round 4 battle (off: groups discuss, then the big maze)
 
   // Multiplayer rounds
-  //   1–2: pair · 3: group of 4 (find each other)
-  //   4: battle — your group of 4 vs another group, Red vs Blue
+  //   1: pair · 2: group of 4 (find each other)
+  //   3: battle (switched off) — your group of 4 vs another group, Red vs Blue
   // In finding rounds you only see people once you've bumped into them.
   // In the battle everyone can see everyone, and no one is knocked out:
   // whoever wins a collision brings the other player onto their team.
-  lastLinkRound: 3,      // last "find each other" round
-  battleRound: 4,        // the battle
+  lastLinkRound: 2,      // last "find each other" round
+  battleRound: 3,        // the battle
   maxGroup: 4,           // groups grow by a pair, up to this size
-  endingLateSeconds: 20, // a phone that hears about the ending later than this goes straight to black
+  endingLateSeconds: 20, // a phone that hears about the ending later than this goes straight to the last picture
   maxGroupByHand: 5,     // backstage can add one more, so an odd one out is never left over
   reconnectGraceSeconds: 25,  // a partner whose phone dropped (screen locked, wifi blip) has this long to come back
   pairSpreadSeconds: 5,  // when people are let in, they reach for a partner spread over this long (a full room at once is too much)

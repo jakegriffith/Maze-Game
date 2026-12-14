@@ -1,19 +1,15 @@
-// The end of this phase (after Round 3): the group has found each other, and
-// then, on each phone at its own moment, your dot rolls in from the side of
-// the blank page carrying a message from The Maze™. It quotes back what you
-// said you were searching for in a friend, and turns you down.
-// At the end there is no button: you hold on your results, with a quiet line
-// at the bottom that changes now and then (idle). The check-ins after Rounds 1
-// and 2 use the same scene with a Continue button instead.
+// Your dot rolls in from the side of the blank page carrying a message from
+// The Maze™: the reviews after Rounds 1 and 2 (with a Continue button), and
+// being let go at the end. That last one has no button: a line comes up at the
+// bottom (last) and it holds there.
 
 import { startScene, seg, io, outC, hump, squashDot, buzz, PAPER, INK } from './kit.js'
 
 const R = 20                       // dot radius (px)
 const ROLL = 1.8                   // seconds to roll in
-const IDLE_EVERY = 14              // seconds each quiet line stays
 
 // delay: seconds of blank paper before the dot arrives
-export function rejected({ colour = INK, label, text, button = '', onButton, idle = [], delay = 2 }) {
+export function rejected({ colour = INK, label, text, button = '', onButton, last = '', delay = 2 }) {
   const s = startScene({ kind: 'rejected' })
   const { ctx } = s
   const head = s.word(label, 'sw-note sw-reject-label')
@@ -21,7 +17,7 @@ export function rejected({ colour = INK, label, text, button = '', onButton, idl
   const msg = s.block(parts.map(() => '<span></span>').join(''), 'sw-block sw-reject')
   ;[...msg.children].forEach((span, i) => { span.textContent = parts[i] })
   const btn = button ? s.button(button, () => { s.show(btn, false); onButton?.() }) : null
-  const quiet = idle.length ? s.word(idle[0], 'sw-note sw-results') : null
+  const quiet = last ? s.word(last, 'sw-note sw-results') : null
   let Y = 0
   s.layout = (W, H) => {
     Y = Math.max(70, H * 0.12)
@@ -69,14 +65,7 @@ export function rejected({ colour = INK, label, text, button = '', onButton, idl
     parts.forEach((_, i) => s.once('p' + i, t1 + 1.8 + i * 2.2, () => msg.children[i].classList.add('on')))
     const tEnd = t1 + 1.8 + parts.length * 2.2 + 0.6
     if (btn) s.once('button', tEnd, () => s.show(btn, true))
-    if (quiet && t > tEnd + 1) {
-      const n = Math.floor((t - tEnd - 1) / IDLE_EVERY)
-      if (n !== s.data.idle) {
-        s.data.idle = n
-        s.show(quiet, false)
-        setTimeout(() => { if (!s.stopped) { quiet.textContent = idle[n % idle.length]; s.show(quiet, true) } }, n ? 1300 : 0)
-      }
-    }
+    if (quiet) s.once('last', tEnd + 1, () => { s.show(quiet, true); buzz(40) })
   }
   return s
 }
