@@ -108,11 +108,12 @@ const CSS = `
 // Play it inside `parent` (the whole window if parent is document.body).
 //   big     true on the projector (words and walls sized for a wide screen)
 //   music   an Audio element, or null for silence (the phones are silent)
+//   volume  how loud the music may be right now, 0–1 (the projector's slider)
 //   late    true = skip to the end: the picture straight away
 //   buzz    short vibration when the button presses itself
 // Returns { stop() }, which takes it off the screen again. Until then the
 // picture stays up for good. (If it couldn't be fetched: black.)
-export function playEnding(parent, { settings = ENDING, big = false, music = null, late = false, buzz = false } = {}) {
+export function playEnding(parent, { settings = ENDING, big = false, music = null, volume = () => 1, late = false, buzz = false } = {}) {
   const c = settings
   if (!document.getElementById('ending-css')) {
     const st = document.createElement('style')
@@ -264,14 +265,14 @@ export function playEnding(parent, { settings = ENDING, big = false, music = nul
     if (music) {
       if (t < total + 2) {
         if (music.paused && now - musicTried > 1000) { musicTried = now; try { music.play()?.catch(() => {}) } catch { /* no sound */ } }
-        try { music.volume = 1 - seg(t, total - 1.5, total + 2) } catch { /* iPhones ignore it */ }
+        try { music.volume = (1 - seg(t, total - 1.5, total + 2)) * volume() } catch { /* iPhones ignore it */ }
       } else if (!music.paused) music.pause()
     }
   }
 
   if (late) finish()
   else {
-    if (music) try { music.currentTime = 0; music.volume = 1 } catch { /* not loaded yet */ }
+    if (music) try { music.currentTime = 0; music.volume = volume() } catch { /* not loaded yet */ }
     requestAnimationFrame(frame)
   }
 

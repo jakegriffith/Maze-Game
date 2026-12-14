@@ -10,6 +10,10 @@
 // The film's music: audio/opening.mp3 (optional; if it's missing the film
 // just plays silently). The picture follows the music (see filmStep).
 //
+// The game's music: audio/game.mp3 (optional too), from Start the game until the
+// ending. All the sound goes through the volume slider (src/volume.js), bottom
+// right: it appears when the mouse moves, and the dashboard has the same one.
+//
 // index.html?qr skips straight to the QR screen. The film is started, paused,
 // skipped and replayed from the dashboard (backstage.html); this page stays clean.
 //
@@ -25,6 +29,7 @@ import { drawFilm, FILM_END, musicLevel } from '../projector/opening-retraining.
 import { createLobby } from '../projector/lobby.js'
 import { createLight } from '../projector/light.js'
 import { playEnding } from '../ending.js'
+import { createVolume } from '../volume.js'
 import { keepScreenOn } from '../wakelock.js'
 
 // ── Words ─────────────────────────────────────────────────────────────
@@ -151,6 +156,22 @@ const beginBtn = card.querySelector('button')
 beginBtn.textContent = BEGIN
 beginBtn.addEventListener('click', () => { autoQr = false; setMode('film'); syncAudio(true) })
 
+// Every sound goes through the slider. Moving it is heard at once.
+let sendVolume = () => {}        // set once connected
+const volume = createVolume({
+  autoHide: true,
+  onChange: () => { try { syncAudio(); setGameVolume() } catch { /* still starting up */ } },
+  send: (v) => sendVolume(v),
+})
+// Browsers refuse to play sound until the page has been clicked once: say so
+function soundRefused(err) { if (err?.name === 'NotAllowedError') volume.needClick(true) }
+window.addEventListener('pointerup', () => {
+  volume.needClick(false)
+  audioTried = gameTried = -1e9    // try again straight away
+  syncAudio(true)
+  syncGameMusic(0)
+})
+
 // The film's music: plays while the film plays, pauses with it, stops at the
 // end of the film or when the QR screen takes over. It plays straight through:
 // it's only ever moved when the film is started or skipped (filmJumped), and
@@ -167,7 +188,7 @@ audio.addEventListener('error', () => { audioBroken = true })
 // Fetched whole, so skipping always works and the wifi can't interrupt it
 fetch(AUDIO_SRC).then(r => (r.ok ? r.blob() : Promise.reject(r.status)))
   .then(b => URL.createObjectURL(b), () => AUDIO_SRC)
-  .then(src => { audio.src = src })
+  .then(src => { audio.src = src; loadGameMusic() })
 function syncAudio(gesture = false) {
   if (audioBroken) return
   try {
@@ -179,7 +200,7 @@ function syncAudio(gesture = false) {
     }
     const end = audio.duration
     if (end && V.filmT >= end - 0.05) { if (!audio.paused) audio.pause(); return }   // the music is shorter than the film
-    audio.volume = musicLevel(V.filmT)
+    audio.volume = musicLevel(V.filmT) * volume.gain()
     if (filmJumped && audio.readyState >= 1) { audio.currentTime = V.filmT; filmJumped = false }
     // start it (at most once a second if the browser refuses, e.g. no click on this page yet)
     if (audio.paused && !audioPending && (gesture || performance.now() - audioTried > 1000)) {
@@ -188,10 +209,59 @@ function syncAudio(gesture = false) {
       // (the browser may have refused at first: join in where the picture has got to)
       if (audio.readyState >= 1 && Math.abs(audio.currentTime - V.filmT) > 0.3) audio.currentTime = V.filmT
       const p = audio.play()
-      if (p && p.then) p.then(() => { audioPending = false }, () => { audioPending = false })
+      if (p && p.then) p.then(() => { audioPending = false; volume.needClick(false) }, (err) => { audioPending = false; soundRefused(err) })
       else audioPending = false
     }
   } catch { /* never let the music stop the film */ }
+}
+
+// The game's music: from Start the game (here or on the dashboard) until the
+// ending, round and round. Fetched whole, once the film's music is in; if it
+// isn't here by Start, it's played straight from the site instead.
+const GAME_SRC = 'audio/game.mp3'
+const GAME_IN = 2, GAME_OUT = 3, GAME_CUT = 0.8    // fades (s): at Start, under the ending, at Reset or for the film
+const gameMusic = new Audio()
+gameMusic.loop = true
+gameMusic.preload = 'auto'
+let gameFile = null              // the whole file, once it's here
+let gameMissing = false
+let gameFade = 0
+let gamePending = false
+let gameTried = -1e9
+gameMusic.addEventListener('error', () => { gameMusic.removeAttribute('src') })    // (tried again in syncGameMusic)
+async function loadGameMusic() {
+  while (!gameFile && !gameMissing) {
+    try {
+      const r = await fetch(GAME_SRC)
+      if (r.status === 404) { gameMissing = true; return }
+      if (r.ok) { gameFile = URL.createObjectURL(await r.blob()); return }
+    } catch { /* no connection: again in a moment */ }
+    await new Promise(done => setTimeout(done, 5000))
+  }
+}
+function setGameVolume() { gameMusic.volume = Math.max(0, Math.min(1, gameFade * volume.gain())) }
+function syncGameMusic(dt) {
+  if (gameMissing) return
+  try {
+    const want = START.open && !START.ended && !ending && V.mode === 'qr' && !lightOpen()
+    if (!want) {
+      gameFade = Math.max(0, gameFade - dt / (ending ? GAME_OUT : GAME_CUT))
+      setGameVolume()
+      if (gameFade === 0) {
+        if (!gameMusic.paused) gameMusic.pause()
+        if (!START.open && gameMusic.currentTime > 0) gameMusic.currentTime = 0    // the next game starts it from the top
+      }
+      return
+    }
+    if (!gameMusic.paused) gameFade = Math.min(1, gameFade + dt / GAME_IN)
+    setGameVolume()
+    if (gameMusic.paused && !gamePending && performance.now() - gameTried > 1000) {
+      gameTried = performance.now()
+      if (!gameMusic.getAttribute('src')) gameMusic.src = gameFile || GAME_SRC
+      gamePending = true
+      gameMusic.play().then(() => { gamePending = false; volume.needClick(false) }, (err) => { gamePending = false; soundRefused(err) })
+    }
+  } catch { /* never let the music stop the game */ }
 }
 
 // Move the film on by dt, nudged toward wherever the music has got to
@@ -223,7 +293,7 @@ function setMode(mode) {
 const startEl = document.getElementById('start-game')
 const startBtn = startEl.querySelector('button')
 const startNote = startEl.querySelector('p')
-const START = { live: false, open: false, run: null }
+const START = { live: false, open: false, ended: false, run: null }
 function syncStart() {
   startEl.hidden = !(START.live && !START.open && V.mode === 'qr' && !lightOpen())
 }
@@ -275,7 +345,7 @@ function followEnding(e, now) {
   // reloaded), but not if it's left over from an old rehearsal
   if (first && now - (e.at || 0) > config.moonReturnMinutes * 60000) return
   if (V.mode === 'film') setMode('qr')     // so the film and its music don't carry on underneath
-  ending = playEnding(document.body, { big: true, music: endingMusic, late })
+  ending = playEnding(document.body, { big: true, music: endingMusic, volume: volume.gain, late })
   reportState()
 }
 
@@ -287,6 +357,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000)
   last = now
   syncAudio()
+  syncGameMusic(dt)
   try {
     if (finale.show && config.battleEnabled) return
     if (lightOpen()) {
@@ -346,6 +417,7 @@ async function watchLive() {
       epoch = session?.epoch ?? null
       followEnding(session?.ending || null, serverNow())
       START.open = !!session?.open
+      START.ended = !!session?.ending
       syncStart()
       sweep()
     })
@@ -361,6 +433,11 @@ async function watchLive() {
       COMMANDS[c?.name]?.()
       reportState()
     })
+    // The volume slider, here and on the dashboard
+    sendVolume = (v) => admin.setVolume(v).catch(() => {})
+    if (volume.touched) sendVolume(volume.level)      // moved before this page was connected
+    onValue(ref(db, 'lobby/projector/volume'), (snap) => volume.follow(snap.val()))
+
     // Tell the dashboard what's showing (every 2 s, and at once on a change)
     let lastReport = 0
     reportState = () => {
@@ -532,4 +609,4 @@ requestAnimationFrame(frame)
 watchLive()
 
 // Testing aid (index.html?debug)
-if (params.has('debug')) window.__projector = { V, lobby, setMode, audio }
+if (params.has('debug')) window.__projector = { V, lobby, setMode, audio, gameMusic, endingMusic, volume }

@@ -21,6 +21,11 @@ export function projectorCommand(name) {
   return set(ref(db, 'lobby/projector/cmd'), { name, id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}` })
 }
 
+// How loud everything is (0–1). The projector page and the dashboard both follow it.
+export function setVolume(level) {
+  return set(ref(db, 'lobby/projector/volume'), level)
+}
+
 // ── Session ───────────────────────────────────────────────────────────
 
 // Open the gate. Everyone already waiting is let in (by sweepGate, once the

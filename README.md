@@ -62,6 +62,8 @@ The maze QR keeps the three big corner squares and the small alignment square so
 
 **How groups grow:** after Round 1 and the color, a pair joins the longest-waiting other pair to make a group of 4. If nobody is ready within **60 seconds**, the pair plays Round 2 as two.
 
+**Sound:** everything comes from the projector laptop; the phones are silent. `audio/opening.mp3` plays with the film, `audio/game.mp3` from Start the game until the ending (round and round, 15 minutes long), and `audio/ending.mp3` with the ending. To change a track, replace the file and keep its name. The **volume slider** (bottom right of the dashboard, and of the projector when its mouse moves) controls all three while they play (`src/volume.js`).
+
 **On the day:** see [RUNSHEET.md](RUNSHEET.md).
 
 **When things go wrong, by themselves:**

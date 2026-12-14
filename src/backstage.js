@@ -9,6 +9,7 @@ import { config } from './config.js'
 import { presentPlayers } from './multiplayer.js'
 import * as admin from './admin.js'
 import { FILM_END } from './projector/opening-retraining.js'
+import { createVolume } from './volume.js'
 import { ENDING, endingLength } from './ending.js'
 
 const root = document.getElementById('backstage')
@@ -39,6 +40,11 @@ async function start() {
     root.innerHTML = '<p style="padding:40px 0">Could not connect to Firebase.</p>'
     return
   }
+
+  // The volume slider (bottom right, outside the part that's redrawn): a remote
+  // control for the projector page, where all the sound comes from
+  const volume = createVolume({ send: (v) => admin.setVolume(v).catch(console.error) })
+  onValue(ref(db, 'lobby/projector/volume'), (snap) => volume.follow(snap.val()))
 
   onValue(ref(db, '.info/serverTimeOffset'), (snap) => { S.offset = snap.val() || 0 })
   // Each part of /lobby separately, leaving out the finale recordings
