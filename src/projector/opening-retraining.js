@@ -2,7 +2,7 @@
 // opening.js along with the title card). Watch both in demo/opening.html.
 //
 // The audience works for the company, and The Maze™ is their mandatory
-// re-training. Drawn on a 1920×1080 stage, 29 seconds. The shots marked * are
+// Belonging Improvement Plan (you begin by not quite belonging). Drawn on a 1920×1080 stage, 29 seconds. The shots marked * are
 // taken from the original film:
 //   0–3 s      * darkness, two heartbeats of light, the light floods in
 //   3–6.5 s    * a dot is born, blinks, hops; is picked up…
@@ -27,8 +27,8 @@ import { clamp, seg, io, inC, outBack, hump } from './util.js'
 
 const WORDS = {
   hello: 'Hello, valued employee!',
-  welcome: 'Welcome to The Maze™, your mandatory re-training program.',
-  review: 'Your recent review raised some concerns.',
+  welcome: 'Welcome to The Maze™, your mandatory Belonging Improvement Plan.',
+  review: 'Our records show that you don’t quite belong here yet.',
   task: 'Find your friends to complete your training.',
   threat: 'Otherwise, we’ll have to let you go.',
   product: 'The Maze',
@@ -783,4 +783,96 @@ export function drawFilm(c, t) {
 
   const bar = 96 * (1 - io(sg(t, 'letterbox')))      // black bars, opening out
   if (bar > 0.5) { ctx.fillStyle = '#000'; ctx.fillRect(-2000, -2000, 6000, 2000 + bar); ctx.fillRect(-2000, 1080 - bar, 6000, 2000 + bar) }
+}
+
+// ── Two corners of the same office, beside the QR code ────────────────
+//
+// Left: one dot alone in its cubicle. Right: three at the water cooler. Now
+// and then the one on its own looks over and hops, hopefully; the others go
+// still for a moment, then carry on. Drawn by lobby.js, with the film's own
+// furniture. (Built after the film's office, so it changes nothing in it.)
+
+const LOOP = 11                            // seconds
+const LOOK = [6, 9.2], HELLO = [6.9, 7.5], HUSH = [7.1, 9.4]
+
+function corner(w, d, build) {
+  const keep = { ...office }
+  Object.assign(office, { panels: [], things: [], people: [] })
+  const extra = build() || {}
+  const made = { w, d, ...office, ...extra }
+  Object.assign(office, keep)
+  return made
+}
+
+const ALONE = corner(3.6, 3.1, () => {
+  partition(0.8, 0.5, 2.8, 0.5); partition(0.8, 0.5, 0.8, 2.2); partition(2.8, 0.5, 2.8, 2.2)
+  const me = cubicle(0.8, 0.5, 2.8, 2.2, 's', { wear: 'badge' })
+  plant(0.35, 2.7, 0.9, true)
+  return { me }
+})
+const COOLER = corner(3.6, 3.1, () => {
+  thing(1.8, 0.45, () => {
+    block(rect(1.8, 0.4, 0.34, 0.32), 0, 0.62, WHITE)
+    flatX(1.7, 1.9, 0.36, 0.5, 0.56, css(STEEL), css(INK), 1.1)
+    tube(1.8, 0.4, 0.09, 0.62, 0.68, [226, 232, 232])
+    tube(1.8, 0.4, 0.15, 0.68, 1.02, [226, 232, 232], { top: [240, 244, 243] })
+  })
+  person(1.05, 1.15, { wear: 'tie', phase: 0 }); person(2.5, 1.1, { wear: 'shades', phase: 0.6 }); person(1.8, 1.75, { phase: 1.0 })
+  plant(3.2, 0.45, 1.05)
+  return { poster: true }
+})
+
+function drawCorner(o, t, cx, cy) {
+  aim(118, o.w / 2, o.d / 2, 0, 0)
+  Z = 1
+  ctx.save()
+  ctx.translate(cx - AX, cy)
+  const floor = [[0, 0], [o.w, 0], [o.w, o.d], [0, o.d]], h = 1.35
+  block(floor, -0.12, 0, FLOOR)
+  ctx.strokeStyle = css(INK, 0.055); ctx.lineWidth = 1.2; ctx.beginPath()
+  for (let x = 1; x < o.w; x++) { ctx.moveTo(...at3(x, 0)); ctx.lineTo(...at3(x, o.d)) }
+  for (let y = 1; y < o.d; y++) { ctx.moveTo(...at3(0, y)); ctx.lineTo(...at3(o.w, y)) }
+  ctx.stroke()
+  flatX(0, o.w, 0, h, 0, css(WALL), css(INK))
+  flatY(0, o.d, 0, h, 0, css(dim(WALL, 0.93)), css(INK))
+  flatX(0, o.w, 0, 0.07, 0, css(STEEL), css(INK), 1)
+  flatY(0, o.d, 0, 0.07, 0, css(dim(STEEL, 0.95)), css(INK), 1)
+  if (o.poster) { flatX(0.35, 1.45, 0.86, 1.18, 0, css(WHITE), css(INK), 1.8); wallText(WORDS.poster, 0.9, 1.02, 0, 0.22) }
+
+  const s = ((t % LOOP) + LOOP) % LOOP
+  o.people.forEach((p, i) => {
+    let q = { h: 0, sq: 0 }, g = 0.1, sx = 1, sy = 1
+    p.dx = 0
+    if (p === o.me) {
+      const over = io(seg(s, LOOK[0], LOOK[0] + 0.6)) * (1 - io(seg(s, LOOK[1], LOOK[1] + 0.6)))
+      p.dx = 0.2 * over                            // leans out, towards the others
+      if (s < LOOK[0] - 0.4 || s > LOOK[1] + 1) q = hopEvery(s, 0.46, 0.32, 0)
+      else if (s > HELLO[0] && s < HELLO[1]) { q = hop(s, ...HELLO); g = 0.22 }
+      sy *= 1 - 0.85 * hump(s, 8.2, 8.4)           // a blink
+    } else {
+      const quiet = s > HUSH[0] && s < HUSH[1]
+      if (!quiet) { q = hopEvery(s, 1.2, 0.5, p.phase || 0); g = 0.16 }
+      sy *= 1 - 0.85 * hump(s, 7.9 + i * 0.25, 8.1 + i * 0.25)
+    }
+    sx *= 1 + 0.16 * q.sq; sy *= 1 - 0.16 * q.sq
+    p.look = { sx, sy, lift: q.h * g * cam.S, wear: p.wear }
+  })
+  const list = [
+    ...o.panels.map((p) => { shadow(rect(p.x, p.y, p.w, p.d, p.ang), 0.09); return [near(p.x, p.y), () => drawPanel(p)] }),
+    ...o.things.map((q) => [near(q.x, q.y) + (q.p ? 0.01 : 0), q.draw]),
+    ...o.people.filter((p) => !p.seated).map((p) => [near(p.x, p.y), () => drawPerson(p)]),
+  ].sort((a, b) => a[0] - b[0])
+  for (const [, draw] of list) draw()
+  ctx.restore()
+}
+
+export function drawOfficeCorners(c, t, alpha = 1) {
+  ctx = c
+  ctx.save()
+  try {
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.textBaseline = 'alphabetic'
+    drawCorner(ALONE, t, 330, 560)
+    drawCorner(COOLER, t, 1590, 560)
+    if (alpha < 1) { ctx.globalAlpha = 1 - alpha; ctx.fillStyle = css(PAPER); ctx.fillRect(0, 0, 655, 900); ctx.fillRect(1265, 0, 655, 900) }
+  } finally { ctx.restore(); Z = 1 }
 }

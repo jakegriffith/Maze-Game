@@ -115,7 +115,10 @@ export function joinLobby(uid, name) {
     }
 
     // ── Player A: wait for B to build the room ──
+    // (marked gone from the start: if this phone drops just as it's claimed,
+    // the partner hears about it instead of waiting for someone who isn't there)
     await onDisconnect(lobbyRef()).remove()
+    await onDisconnect(playerRef(myRoomId, uid)).update({ gone: serverTimestamp() })
 
     return new Promise((resolve, reject) => {
       let done = false
@@ -159,7 +162,7 @@ export function joinLobby(uid, name) {
     }
   }
 
-  return { matched, cancel }
+  return { matched, cancel, role: () => role, roomId: myRoomId }
 }
 
 // ── Queues between rounds ─────────────────────────────────────────────
@@ -223,6 +226,8 @@ export async function leaveQueue(queue, roomId) {
 // Growth: the claimer builds the merged room and points both old rooms at it.
 export async function createMergedRoom(myRoomId, myRoom, partnerRoomId, partnerStage) {
   const partnerRoom = (await get(roomRef(partnerRoomId))).val()
+  const fresh = await readRoom(myRoomId).catch(() => null)
+  if (Object.keys(presentPlayers(fresh)).length) myRoom = fresh
   const everyone = [
     ...Object.entries(presentPlayers(myRoom)),
     ...Object.entries(presentPlayers(partnerRoom)),
@@ -239,9 +244,26 @@ export async function createMergedRoom(myRoomId, myRoom, partnerRoomId, partnerS
     stageAt: Date.now(),
     players,
   })
+  await forwardDropped([myRoom, partnerRoom], newId)
   await update(roomRef(myRoomId), { next: newId })
   if (partnerRoom) await update(roomRef(partnerRoomId), { next: newId })
   return newId
+}
+
+// Anyone whose phone had dropped out when their pair was joined to another:
+// leave word of where the group went (their old room may be gone by the time
+// they're back)
+export async function forwardDropped(rooms, newId) {
+  const changes = {}
+  for (const room of rooms) {
+    for (const [uid, p] of Object.entries(room?.players || {})) if (p?.name && p.gone) changes[uid] = newId
+  }
+  if (Object.keys(changes).length) await update(ref(db, 'lobby/moves'), changes)
+}
+export async function takeForward(uid) {
+  const room = (await get(ref(db, `lobby/moves/${uid}`))).val()
+  if (room) await clearMove(uid)
+  return room
 }
 
 // Battle: the claiming team is Red, the waiting team is Blue.
@@ -320,6 +342,50 @@ export async function rejoin(roomId, uid, player, existing) {
   await registerPresence(roomId, uid)
   if (existing && existing.name) await update(playerRef(roomId, uid), { gone: null })
   else await set(playerRef(roomId, uid), newPlayer(player.name, player.slot))
+}
+
+// A room I was on my way to doesn't list me (I'd dropped out just as it was
+// made): add myself. Counts as ready, so nobody waits for me.
+export async function addSelf(roomId, uid, room, { name, colour, pair }) {
+  const slots = Object.values(room.players || {}).map(p => p?.slot ?? 0)
+  await update(playerRef(roomId, uid), {
+    ...newPlayer(name, slots.length ? Math.max(...slots) + 1 : 0),
+    ready: room.stage, gone: null,
+    ...(colour ? { colour } : {}), ...(pair ? { pair } : {}),
+  })
+}
+
+// Calls cb(true | false) as this phone's connection comes and goes
+export function watchConnection(cb) {
+  return onValue(ref(db, '.info/connected'), (snap) => cb(!!snap.val()))
+}
+
+// Who's in the partner slot (so someone waiting notices if they've lost it)
+export function watchWaiting(cb) {
+  return onValue(lobbyRef(), (snap) => cb(snap.val()))
+}
+
+export async function readRoom(roomId) {
+  return (await get(roomRef(roomId))).val()
+}
+
+// Somewhere for the odd one out: a pair waiting for another pair, or else the
+// smallest group still playing Round 2 with room for one more. null = nowhere yet.
+export async function findGroupFor() {
+  const queue = (await get(groupsRef())).val() || {}
+  for (const [id, e] of Object.entries(queue).sort((a, b) => a[1].since - b[1].since)) {
+    if (e?.size !== 2) continue
+    const room = await readRoom(id)
+    if (room && !room.next && Object.keys(presentPlayers(room)).length === 2) return id
+  }
+  const ids = Object.keys((await get(ref(db, 'lobby/rooms'))).val() || {})
+  const rooms = await Promise.all(ids.map(async (id) => ({ id, room: await readRoom(id) })))
+  const open = rooms.filter(({ room }) => room && !room.next && !room.ended && room.mode !== 'battle' &&
+      room.stage === config.lastLinkRound && !room.found?.[room.stage])
+    .map(({ id, room }) => ({ id, size: Object.keys(presentPlayers(room)).length }))
+    .filter(r => r.size >= 2 && r.size < config.maxGroupByHand)
+    .sort((a, b) => a.size - b.size)
+  return open[0]?.id || null
 }
 
 // Leave a room: drop my record; if nobody's left, delete the room.
@@ -486,8 +552,8 @@ export function writeRoomColour(roomId, colour) {
   return set(ref(db, `rooms/${roomId}/colour`), colour)
 }
 
-export function writeColourReady(roomId, uid, colour) {
-  return update(playerRef(roomId, uid), { colour, pair: roomId, colourReady: true })
+export function writeColourReady(roomId, uid, colour, pair = roomId) {
+  return update(playerRef(roomId, uid), { colour, pair, colourReady: true })
 }
 
 // "I found my partner": sitting together in the room (after Round 1)

@@ -12,9 +12,17 @@ import { startScene, currentScene, seg, io, inC, outBack, hump, squashDot, buzz,
 const HELLO = 'This is you! Isn’t that nice?'
 const KEEP_OPEN = 'Keep this screen open.'
 const WAKE = 'Time to find a friend!'
-const WAKE_NOTE = 'You won’t see any other participants at first.\nRoll around until you bump into one.'
+const WAKE_NOTE = 'Use the arrows to roll your dot.\nYour friend is in this maze, but you can’t see them.\nAfter a few seconds, look for their trail.'
 const WAKE_BUTTON = 'Let’s find a friend!'
 const LEAVE = 'Leave'
+// No partner yet: the dot gets up and looks around for company
+const LOOKING = [
+  'We’re finding someone for you.',
+  'Everyone else was very quick.',
+  'This is no reflection on you.',
+  'Someone will be assigned to you shortly.',
+]
+const LINE_SECONDS = 7
 
 // ── Timing (seconds) ──────────────────────────────────────────────────
 const BEATS = [2.0, 2.5, 3.4, 3.9]       // heartbeats of the first light
@@ -56,6 +64,7 @@ function arriveScene({ name, label, onLeave, birth }) {
   const leave = s.button(LEAVE, () => s.data.onLeave?.(), 'sw-ghost')
   s.data.onLeave = onLeave
   let CX = 0, CY = 0
+  let placed = null                      // the line the small line was last placed under
   s.layout = (W, H) => {
     CX = W / 2
     CY = H * 0.36
@@ -64,6 +73,14 @@ function arriveScene({ name, label, onLeave, birth }) {
     note.style.top = (CY + 168) + 'px'
     go.style.top = (CY + 280) + 'px'
     leave.style.bottom = '28px'
+    if (s.data.waking) placeWake()
+    placed = null
+  }
+  // the Round 1 intro has more to say: stack it under the dot, whatever its length
+  function placeWake() {
+    const top = CY + 84 + line.offsetHeight + 14
+    note.style.top = top + 'px'
+    go.style.top = Math.min(top + note.offsetHeight + 26, s.H - 60) + 'px'
   }
   s.resize()
 
@@ -81,7 +98,21 @@ function arriveScene({ name, label, onLeave, birth }) {
     if (onLeave) s.show(leave, true)
   }
 
+  // Still nobody: get up and look around (from t = search). Any new label,
+  // or waking up, ends it.
+  let search = -1, searchLine = -1, from = 0
+  s.lookAround = () => { if (search < 0 && !s.data.waking) search = Math.max(s.t, birth ? SAY_REST + 1 : 0) }
+  // where the dot has got to: [x offset, hop height] (rolls one way, stops, hops, rolls back)
+  function wander(u) {
+    const reach = Math.min(110, s.W * 0.27)
+    const stops = [0, 1, 0.35, -1, -0.2, 0.7, -0.6, 0]
+    const k = Math.floor(u / 2.6) % (stops.length - 1), f = (u % 2.6) / 2.6
+    const x = stops[k] + (stops[k + 1] - stops[k]) * io(seg(f, 0, 0.6))
+    return [x * reach, 16 * hump(f, 0.68, 0.84)]
+  }
+
   s.setLabel = (text, leaveFn) => {
+    if (text !== s.data.label) search = searchLine = -1
     s.data.label = text
     s.data.onLeave = leaveFn
     if (phase === 'sleep' && line.textContent !== text) {
@@ -98,6 +129,8 @@ function arriveScene({ name, label, onLeave, birth }) {
     s.data.onLeave = leaveFn
     s.data.waking = true
     if (phase === 'wake') return
+    if (search >= 0 && s.t > search) from = wander(s.t - search)[0]
+    search = -1
     phase = 'wake'
     tWake = s.t
     s.show(who, true)
@@ -155,10 +188,26 @@ function arriveScene({ name, label, onLeave, birth }) {
       const land = hump(w, 5.45, 5.7); sx *= 1 + 0.2 * land; sy *= 1 - 0.2 * land
       if (w > 5.0) once('hop', () => buzz(20))
       if (w > 6.0) once('wakeLine', () => { line.textContent = WAKE; s.show(line, true) })
-      if (w > 6.8) once('wakeNote', () => { note.textContent = WAKE_NOTE; s.show(note, true) })
+      if (w > 6.8) once('wakeNote', () => { note.textContent = WAKE_NOTE; placeWake(); s.show(note, true) })
       if (w > 7.6) once('go', () => { if (!s.data.waitingShown) s.show(go, true) })
     }
+    if (phase === 'sleep' && search >= 0 && t > search) {
+      const [dx, up] = wander(t - search)
+      x += dx; y -= up
+      const n = Math.floor((t - search) / LINE_SECONDS) % LOOKING.length
+      const left = LINE_SECONDS - ((t - search) % LINE_SECONDS)
+      if (n !== searchLine) { searchLine = n; line.textContent = LOOKING[n] }
+      s.show(line, left > 1.2)
+      s.show(note, true)
+      s.show(who, Math.abs(dx) < 6)      // the name stays home while the dot's away
+    }
+    if (phase === 'wake') x += from * (1 - io(seg(t - tWake, 0, 0.55)))
     squashDot(ctx, x, y, DOT / 2, sx * grow, sy * grow, INK)
+    // the small line sits under the big one, however many lines that takes
+    if (phase === 'sleep' && line.textContent !== placed) {
+      placed = line.textContent
+      note.style.top = (CY + 84 + line.offsetHeight + 16) + 'px'
+    }
 
     // Words, one at a time
     if (phase === 'birth') {

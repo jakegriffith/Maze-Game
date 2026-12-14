@@ -3,11 +3,13 @@
 // decideColour) and the bloom scene tells each of you how it went.
 
 const COLOUR_TITLE = 'Pick a color together!'
-const COLOUR_BODY  = (name) => `You and ${name} each choose on your own phone.`
+const COLOUR_BODY  = (name) => `Talk it over with ${name}. Then each choose on your own phone.`
 const COLOUR_READY = 'This one'
 
 // What each phone is told about the result (shown in the bloom)
 export const VERDICT_TAKEN = 'Thank you for your input.\nYour color choices were not approved.\nWe’ve assigned you this one.'
+// …if you never got to pick (moved on from the dashboard)
+export const VERDICT_GIVEN = 'We’ve chosen a color for you.\nYou’re welcome.'
 export const VERDICT_WON   = (name) => `Great choice!\n${name} picked something else. Yours was better.`
 export const VERDICT_LOST  = (name) => `Thank you for your input.\n${name}’s was better.`
 export const COLOUR_WAIT   = (name) => `Waiting for ${name} to choose.`

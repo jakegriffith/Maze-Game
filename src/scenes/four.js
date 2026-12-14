@@ -9,6 +9,7 @@
 //   partner. Then the Round 3 rules and Ready.
 //   If no other pair came, the two of you go on alone: just the maze growing.
 
+import { groupRules } from '../screens/group.js'
 import { startScene, currentScene, seg, io, outC, lerp, lookDot, nameAt, buzz, joinNames, PAPER, INK } from './kit.js'
 
 const WAITING = 'Waiting for another pair. Someone will want you!'
@@ -18,7 +19,6 @@ const LEAVE = 'Leave'
 const READY = 'Ready'
 const RULES_HEAD = (round) => `Round ${round} · your group:`
 const RULES_ALONE = (round) => `Round ${round} · just the two of you:`
-const RULES = 'You’ve each been moved to a new maze.\nNew people will only be visible\nonce you’ve bumped into them.\nCalling out is encouraged.\nPlease don’t look at each other’s screens.'
 
 const SIZES = [4, 6, 8, 10, 12, 14, 16]   // the maze grows through these
 const R = 22                              // dot radius before the maze appears
@@ -77,13 +77,13 @@ function fourScene({ colour, partner, myName, onLeave = null, waiting }) {
   let W = 0, H = 0, MX = 0, MY = 0, SIDE = 0
   s.layout = (w, h) => {
     W = w; H = h
-    SIDE = Math.min(W - 32, H * 0.46)
+    SIDE = Math.min(W - 32, H * (H < 640 ? 0.4 : 0.46))
     MX = W / 2
     MY = 24 + SIDE / 2
     line.style.top = (MY + 70) + 'px'
     note.style.top = (MY + 150) + 'px'
-    rules.style.top = (MY + SIDE / 2 + 18) + 'px'
-    ready.style.bottom = '32px'
+    rules.style.top = (MY + SIDE / 2 + (H < 640 ? 10 : 18)) + 'px'
+    ready.style.bottom = (H < 640 ? 20 : 32) + 'px'
     leave.style.bottom = '28px'
   }
   s.resize()
@@ -115,7 +115,7 @@ function fourScene({ colour, partner, myName, onLeave = null, waiting }) {
     rules.querySelector('.sw-small').textContent = alone ? RULES_ALONE(round) : RULES_HEAD(round)
     rules.querySelector('.sw-names').textContent =
       `${[partner, ...others.map(o => o.name)].join(', ')} and you.`
-    rules.querySelector('.sw-rules').textContent = RULES
+    rules.querySelector('.sw-rules').textContent = groupRules(partner, !alone)
   }
 
   // A shorter story if no one came: no roll-in, straight to the maze growing

@@ -12,7 +12,8 @@ const READ = 8                     // seconds to read the last of it before the 
 const TWIRL = { dot: 7, ring: 24, seconds: 3.2 }   // px, px, seconds per turn
 
 // delay: seconds of blank paper before the dot arrives
-export function rejected({ colour = INK, label, text, button = '', onButton, hold = null, delay = 2 }) {
+// holdNow: straight to the holding screen (a phone coming back after a reload)
+export function rejected({ colour = INK, label, text, button = '', onButton, hold = null, delay = 2, holdNow = false }) {
   const s = startScene({ kind: 'rejected' })
   const { ctx } = s
   const head = s.word(label, 'sw-note sw-reject-label')
@@ -44,6 +45,7 @@ export function rejected({ colour = INK, label, text, button = '', onButton, hol
   const t1 = t0 + ROLL                   // …and stops
   const tEnd = t1 + 1.8 + parts.length * 2.2 + 0.6
   const tHold = hold ? tEnd + READ : Infinity
+  if (holdNow && hold) s.t0 -= (tHold + 1.2) * 1000
   s.draw = (t) => {
     const W = s.W
     ctx.fillStyle = PAPER

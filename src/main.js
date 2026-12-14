@@ -96,7 +96,7 @@ async function runMultiplayer() {
   const { mountGroup }       = await import('./screens/group.js')
   const { mountBattle, ENDING_ALL, ENDING_MOSTLY, ENDING_EVEN, ENDING_STARTED } = await import('./screens/battle.js')
   const { mountMessage }      = await import('./screens/message.js')
-  const { mountColour, decideColour, VERDICT_TAKEN, VERDICT_WON, VERDICT_LOST, COLOUR_WAIT } = await import('./screens/colour.js')
+  const { mountColour, decideColour, VERDICT_TAKEN, VERDICT_GIVEN, VERDICT_WON, VERDICT_LOST, COLOUR_WAIT } = await import('./screens/colour.js')
   const { mountQuestion, WAIT_FOR_GROUP, QUESTION_TITLE, QUESTION_TEXT } = await import('./screens/question.js')
   const { FINAL_WAIT } = await import('./screens/final.js')
   // Animated moments between the rounds (src/scenes/). Each one has a plain
@@ -112,6 +112,9 @@ async function runMultiplayer() {
   const { rejected } = await import('./scenes/rejected.js')
   const W = await import('./whispers.js')
   const { playEnding } = await import('./ending.js')
+  const { remember, forget, recall } = await import('./memory.js')
+  const { setLost, setAway } = await import('./scenes/holding.js')
+  const seatedLine = (names) => `You’ve been placed with ${joinNames(names)}. We’re finding the rest of your group.`
   const scene = (play, fallback) => {
     try { return play() } catch (err) { console.error(err); fallback(); return null }
   }
@@ -122,6 +125,10 @@ async function runMultiplayer() {
   const REST_GATE    = 'Please rest here while we admit everyone.'
   const REST_LET_IN  = 'Please rest here. You’ll be admitted shortly.'
   const REST_PAIRING = 'Please rest here. We’re finding someone for you.'
+
+  // No connection at all
+  const OFFICE_LABEL = 'We can’t reach head office.'
+  const OFFICE_BODY  = 'Check your Wi-Fi or cell signal, then try again.'
 
   function showMessage(opts) {
     screen('message').classList.toggle('screen-dark', !!opts.dark)   // white on black (the ending)
@@ -146,8 +153,8 @@ async function runMultiplayer() {
   } catch (err) {
     console.error(err)
     showMessage({
-      label: 'Could not connect.',
-      body: 'Check the Firebase settings.',
+      label: OFFICE_LABEL,
+      body: OFFICE_BODY,
       button: 'Try again',
       onButton: () => location.reload(),
     })
@@ -186,6 +193,15 @@ async function runMultiplayer() {
     session: null,       // /lobby/session (backstage start gate)
     unsubSession: null,
     epoch: undefined,    // session epoch first seen; a change means Reset
+    pair: null,          // the pair I belong to (its room's id)
+    odd: false,          // placed into a group on my own (no partner of my own)
+    done: false,         // let go: on the offboarding screen
+    addedTo: null,       // a room I've added myself to (see onRoom)
+    roster: null,        // Round 2: who's in the maze with me, to notice someone new
+    readyTimer: null,    // goes ahead if I never tap Ready
+    replaceTimer: null,  // asks for a new partner if I don't
+    oddTimer: null,      // no partner yet: look for a group to join
+    unsubSlot: null,     // watching my place in the partner slot
     gen: 0,              // bumps on every Reset
     inPeople: false,     // listed in /lobby/people (gate, holding, alone)
     unsubPerson: null,
@@ -210,11 +226,98 @@ async function runMultiplayer() {
   if (debug) window.__room = () => ({ id: S.roomId, uid: S.uid, room: S.room, phase: S.phase, notice: S.notice, bounced: S.lastBounce })
   if (debug) window.__trails = () => partnerTrails(performance.now())
 
-  goToEntry()
+  // ── Coming back after a reload ─────────────────────────────────────
+
+  // What to remember (see memory.js). Called whenever any of it changes.
+  function note() {
+    if (!S.uid || !S.name || !S.epoch) return
+    remember({ uid: S.uid, name: S.name, wish: S.wish, epoch: S.epoch, roomId: S.roomId, colour: S.colour, pair: S.pair, done: S.done })
+  }
+
+  const patient = (promise, seconds) => Promise.race([promise,
+    new Promise((_, no) => setTimeout(() => no(new Error('Took too long.')), seconds * 1000))])
+
+  async function comeBack(me) {
+    S.phase = 'returning'
+    mountWaiting(screen('waiting'), `Welcome back, ${me.name}. We’ve kept your place.`)
+    showScreen('waiting')
+    try {
+      const uid = await patient(signIn(), 15)
+      const session = await patient(mp.readSession(), 15)
+      if (uid !== me.uid || session?.epoch !== me.epoch) { forget(); return goToEntry() }
+      Object.assign(S, { uid, name: me.name, wish: me.wish || '', epoch: me.epoch, session, colour: me.colour || null, pair: me.pair || null })
+      watchConnection()
+      S.endingId = null                                      // so an ending is news to this page: straight to the moon
+      let room = !session.ending && !me.done && me.roomId ? await patient(mp.readRoom(me.roomId), 15) : null
+      if (!room && !session.ending && !me.done) {               // the group may have moved on without me
+        const went = await patient(mp.takeForward(uid), 15)
+        if (went) { me.roomId = went; room = await patient(mp.readRoom(went), 15) }
+      }
+      S.phase = 'joining'
+      if (me.done && !session.ending) holdAgain()
+      else if (room && !room.removed?.[uid]) {
+        S.mySlot = room.players?.[uid]?.slot
+        enterRoom(me.roomId)
+      } else if (!session.ending) enterGate()
+      S.unsubSession = mp.watchSession(onSession)
+    } catch (err) {
+      console.error(err)
+      S.phase = 'entry'
+      showMessage({ label: OFFICE_LABEL, body: OFFICE_BODY, button: 'Try again', onButton: () => location.reload() })
+    }
+  }
+
+  // Already let go: back to the twirling dots
+  function holdAgain() {
+    S.phase = 'rejected'
+    S.done = true
+    note()
+    mp.writeFinished(S.uid, S.name).catch(console.error)
+    scene(() => rejected({
+      colour: S.colour || config.ink, label: W.REJECT_LABEL, text: '',
+      hold: { title: W.SEAT, note: W.OFFBOARDING }, holdNow: true,
+    }), () => showMessage({ label: W.SEAT, body: W.OFFBOARDING }))
+  }
+
+  // ── This phone's own connection ────────────────────────────────────
+
+  let connection = null
+  function watchConnection() {
+    if (connection) return
+    connection = { up: null, timer: null }
+    mp.watchConnection((up) => {
+      const was = connection.up
+      connection.up = up
+      clearTimeout(connection.timer)
+      if (up) {
+        setLost(false)
+        // back: our place in the queue for another pair was lost, so take a new one
+        if (was === false && S.phase === 'merge-wait') {
+          S.mergeTimers.forEach(clearTimeout)
+          S.mergeTimers = []
+          S.mergeKey = null
+          recheck()
+        }
+        return
+      }
+      if (S.ending) return                                   // never over the last picture
+      connection.timer = setTimeout(() => {
+        if (!connection.up && !S.ending && !['entry', 'signing-in'].includes(S.phase)) setLost(true)
+      }, config.lostSeconds * 1000)
+    })
+  }
+
+  // Opened again in the middle of things? Carry on where this phone left off
+  const before = recall()
+  if (before) comeBack(before)
+  else goToEntry()
 
   // ── Entry ──────────────────────────────────────────────────────────
 
   function goToEntry() {
+    forget()
+    S.done = false
+    S.pair = null
     clearWhispers()
     dropPerson()
     leaveCurrentRoom()
@@ -228,19 +331,22 @@ async function runMultiplayer() {
     S.phase = 'signing-in'
     S.name = name
     S.wish = wish || ''
+    mountWaiting(screen('waiting'), 'Checking you in…')
+    showScreen('waiting')
     try {
-      if (!S.uid) S.uid = await signIn()
+      if (!S.uid) S.uid = await patient(signIn(), 15)
     } catch (err) {
       console.error(err)
       S.phase = 'entry'
       showMessage({
-        label: 'Could not connect.',
-        body: 'Check the internet connection.',
+        label: OFFICE_LABEL,
+        body: OFFICE_BODY,
         button: 'Try again',
-        onButton: goToEntry,
+        onButton: () => onNameSubmit(name, wish),
       })
       return
     }
+    watchConnection()
     if (!S.unsubSession) S.unsubSession = mp.watchSession(onSession)
     enterGate()
   }
@@ -252,8 +358,9 @@ async function runMultiplayer() {
     const epoch = session?.epoch ?? null
     if (S.epoch === undefined) S.epoch = epoch
     else if (epoch !== S.epoch) { S.epoch = epoch; onReset(); return }
+    note()
     if (followEnding(session?.ending || null)) return
-    if (S.phase === 'gate') showGate()
+    if (S.phase === 'gate') { showGate(); admitMyself() }
     if (S.phase === 'final-wait' && session?.final?.open) finalIntro()
     // Backstage: "send everyone's secret message now" (within a few seconds each)
     const now = session?.whisperNow || null
@@ -275,6 +382,8 @@ async function runMultiplayer() {
     if (first && late) return false        // left over from earlier: someone new just arrived
     S.gen++
     clearWhispers()
+    setLost(false)
+    stopWaiting()
     if (S.unsubMove) { S.unsubMove(); S.unsubMove = null }
     if (S.lobby) { const l = S.lobby; S.lobby = null; l.cancel().catch(console.error) }
     dropPerson()
@@ -295,6 +404,8 @@ async function runMultiplayer() {
     clearWhispers()
     if (S.finalRoomId) { mp.leaveFinal(S.finalRoomId, S.uid).catch(console.error); S.finalRoomId = null }
     if (['entry', 'signing-in'].includes(S.phase)) return
+    stopWaiting()
+    if (S.unsubMove) { S.unsubMove(); S.unsubMove = null }
     if (S.lobby) { const l = S.lobby; S.lobby = null; l.cancel().catch(console.error) }
     if (input) input.setDisabled(null)
     enterGate()
@@ -316,9 +427,30 @@ async function runMultiplayer() {
     setDark(false)
     mp.clearFinished(S.uid).catch(console.error)   // playing again: not finished any more
     S.colour = null
+    S.pair = null
+    S.odd = false
+    S.done = false
     S.phase = 'gate'
+    note()
     showGate()
     joinPerson(false)
+    admitMyself()
+  }
+
+  // The game is on: go and find a partner (late arrivals too), whether or not
+  // the dashboard is open to let me in
+  function admitMyself() {
+    if (S.phase !== 'gate' || !S.session?.open || S.session.ending) return
+    dropPerson()
+    findPartnerSoon()
+  }
+
+  // a little random pause, so a whole room let in at once doesn't all reach
+  // for the pairing slot in the same instant
+  function findPartnerSoon() {
+    const gen = S.gen
+    S.phase = 'lobby-soon'
+    setTimeout(() => { if (S.gen === gen && S.phase === 'lobby-soon') findPartner() }, Math.random() * config.pairSpreadSeconds * 1000)
   }
 
   function showGate() {
@@ -349,14 +481,12 @@ async function runMultiplayer() {
     }
     if (p.room) {
       dropPerson()
+      stopWaiting()
+      S.odd = true      // (only matters if that room has already been through Round 1)
       enterRoom(p.room)
     } else if (p.let && !alone) {
       dropPerson()
-      // a little random pause, so a whole room let in at once doesn't all
-      // reach for the pairing slot in the same instant
-      const gen = S.gen
-      S.phase = 'lobby-soon'
-      setTimeout(() => { if (S.gen === gen && S.phase === 'lobby-soon') findPartner() }, Math.random() * config.pairSpreadSeconds * 1000)
+      findPartnerSoon()
     }
   }
 
@@ -369,10 +499,14 @@ async function runMultiplayer() {
 
   async function findPartner(attempt = 0) {
     if (typeof attempt !== 'number') attempt = 0   // called from a button (gets the click event)
+    stopWaiting()
     dropPerson()
     leaveCurrentRoom()
     S.colour = null
+    S.pair = null
+    S.odd = false
     S.phase = 'lobby'
+    note()
     const lobby = mp.joinLobby(S.uid, S.name)
     S.lobby = lobby
 
@@ -382,11 +516,15 @@ async function runMultiplayer() {
       mp.clearMove(S.uid).catch(console.error)
       if (S.lobby !== lobby || S.phase !== 'lobby') return
       S.lobby = null
+      stopWaiting()
       lobby.cancel().catch(console.error)
+      S.odd = true
       enterRoom(room)
     })
 
     const leaveLobby = () => {
+      stopWaiting()
+      S.waitingSince = null
       S.lobby = null
       lobby.cancel().catch(console.error)
       goToEntry()
@@ -395,6 +533,8 @@ async function runMultiplayer() {
       mountWaiting(screen('waiting'), REST_PAIRING, leaveLobby)
       showScreen('waiting')
     })
+
+    waitForPartner(lobby)
 
     let roomId
     try {
@@ -409,7 +549,7 @@ async function runMultiplayer() {
         setTimeout(() => { if (S.gen === gen && S.phase === 'lobby') findPartner(attempt + 1) }, 300 + Math.random() * 1200)
         return
       }
-      showMessage({ label: 'Could not connect.', button: 'Try again', onButton: () => findPartner() })
+      showMessage({ label: OFFICE_LABEL, body: OFFICE_BODY, button: 'Try again', onButton: () => findPartner() })
       return
     }
 
@@ -419,7 +559,56 @@ async function runMultiplayer() {
       return
     }
     S.lobby = null
+    stopWaiting()
     enterRoom(roomId)
+  }
+
+  // Still no partner: the dot gets up and looks around, and after a while this
+  // phone looks for a group with room for one more. Also notices if its place
+  // in the slot is lost (a dropped connection clears it) and takes it again.
+  function waitForPartner(lobby) {
+    const mine = () => S.lobby === lobby && S.phase === 'lobby'
+    S.waitingSince ||= performance.now()
+    const waited = () => (performance.now() - S.waitingSince) / 1000
+
+    let lostTimer = null
+    const unsub = mp.watchWaiting((w) => {
+      clearTimeout(lostTimer)
+      if (w?.uid === S.uid) return
+      // (a few seconds' grace: normally this just means someone has claimed me)
+      const check = async () => {
+        if (!mine() || lobby.role() === 'b') return
+        if (!lobby.role() || connection?.up === false) { lostTimer = setTimeout(check, 3000); return }
+        const room = await mp.readRoom(lobby.roomId).catch(() => null)
+        if (!mine() || (room && Object.keys(mp.presentPlayers(room)).length)) return
+        S.lobby = null
+        await lobby.cancel().catch(console.error)      // (finished first, or it would undo the new place)
+        if (!S.lobby && S.phase === 'lobby') findPartner()
+      }
+      lostTimer = setTimeout(check, 5000 + Math.random() * 2000)
+    })
+    S.unsubSlot = () => { clearTimeout(lostTimer); unsub() }
+
+    let busy = false
+    S.oddTimer = setInterval(async () => {
+      if (!mine()) return
+      if (waited() > 12) { const sc = currentScene(); if (sc?.kind === 'arrive') sc.lookAround?.() }
+      if (busy || waited() < config.oddOneOutSeconds || lobby.role() !== 'a' || connection?.up === false) return
+      busy = true
+      try {
+        const id = await mp.findGroupFor()
+        if (id && mine()) await (await import('./admin.js')).moveInto({ uid: S.uid, name: S.name, kind: 'waiting' }, id)
+      } catch (err) { console.warn('No group yet:', err.message) }   // just been paired, or the group moved on
+      busy = false
+    }, 4000)
+  }
+
+  function stopWaiting() {
+    clearInterval(S.oddTimer)
+    S.oddTimer = null
+    clearTimeout(S.replaceTimer)
+    S.replaceTimer = null
+    if (S.unsubSlot) { S.unsubSlot(); S.unsubSlot = null }
   }
 
   // ── Rooms ──────────────────────────────────────────────────────────
@@ -429,6 +618,8 @@ async function runMultiplayer() {
     S.roomId = roomId
     S.room = null
     S.phase = 'joining'
+    S.waitingSince = null
+    note()
     mp.registerPresence(roomId, S.uid).catch(console.error)
     S.unsubRoom = mp.watchRoom(roomId, onRoom)
   }
@@ -439,6 +630,7 @@ async function runMultiplayer() {
   }
 
   function leaveCurrentRoom() {
+    clearTimeout(S.readyTimer)
     clearGrace()
     stopLoop()
     S.mergeTimers.forEach(clearTimeout)
@@ -447,6 +639,7 @@ async function runMultiplayer() {
     if (S.unsubRoom) { S.unsubRoom(); S.unsubRoom = null }
     if (S.roomId) { mp.leaveRoom(S.roomId, S.uid).catch(console.error); S.roomId = null }
     S.room = null
+    S.roster = null
     S.stage = 0
     S.mySlot = undefined
   }
@@ -473,6 +666,10 @@ async function runMultiplayer() {
     if (!players[S.uid]) {
       if (S.mySlot !== undefined) {
         mp.rejoin(S.roomId, S.uid, { name: S.name, slot: S.mySlot }, room.players?.[S.uid]).catch(console.error)
+      } else if (S.phase === 'joining' && S.addedTo !== S.roomId) {
+        // Dropped out just as this group was made, so it was made without me
+        S.addedTo = S.roomId
+        mp.addSelf(S.roomId, S.uid, room, { name: S.name, colour: S.colour, pair: S.pair }).catch(console.error)
       }
       return
     }
@@ -489,7 +686,10 @@ async function runMultiplayer() {
 
     if (ids.length < 2) return partnerMissing(room)
     clearGrace()
-    S.otherNames = ids.filter(id => id !== S.uid).map(id => players[id].name)
+    // (my own partner first; someone placed with us on their own has a '~' in their pair)
+    const placed = (id) => String(players[id].pair || '').includes('~')
+    const pairIds = ids.filter(id => !placed(id))
+    S.otherNames = ids.filter(id => id !== S.uid).sort((a, b) => placed(a) - placed(b)).map(id => players[id].name)
 
     // Backstage ended the battle with the current standings
     if (room.winner && room.mode === 'battle') {
@@ -501,6 +701,7 @@ async function runMultiplayer() {
       if (room.found?.[room.stage]) {
         S.stage = room.stage
         S.phase = 'found'
+        if (room.stage === 1 && S.odd && !players[S.uid].colourReady) return joinThePair(room)
         return afterFound()
       }
       return goIntro(room.stage)
@@ -515,17 +716,22 @@ async function runMultiplayer() {
     if (room.verdict && S.stage === 1 && ['seek', 'seek-wait', 'colour', 'found'].includes(S.phase) && !players[S.uid].colourReady) {
       return goBloom(room.verdict, players)
     }
-    if (S.phase === 'seek' || S.phase === 'colour') return
+    if (S.phase === 'seek') {
+      const keen = ids.find(id => id !== S.uid && players[id].together)
+      if (keen) S.seek?.nudge(players[keen].name)
+      return
+    }
+    if (S.phase === 'colour') return
     if (S.phase === 'seek-wait') {
       if (!players[S.uid].together) mp.writeTogether(S.roomId, S.uid).catch(console.error)   // lost in a connection drop
-      else if (ids.every(id => players[id].together)) goColour()
+      else if (pairIds.every(id => players[id].together)) goColour()
       return
     }
     if (S.phase === 'colour-wait') {
       if (room.verdict) return goBloom(room.verdict, players)
       // Both have picked: the lower uid decides, once
-      if (ids.every(id => players[id].pick) && S.uid === [...ids].sort()[0]) {
-        const picks = Object.fromEntries(ids.map(id => [id, players[id].pick]))
+      if (pairIds.every(id => players[id].pick) && S.uid === [...pairIds].sort()[0]) {
+        const picks = Object.fromEntries(pairIds.map(id => [id, players[id].pick]))
         mp.writeVerdict(S.roomId, decideColour(S.roomId, picks)).catch(console.error)
       }
       return
@@ -568,6 +774,7 @@ async function runMultiplayer() {
     S.foundWritten = 0
     S.roundStart = null
     S.travelled = null
+    S.roster = new Set(Object.keys(mp.presentPlayers(S.room || {})))   // who this intro names
     const names = S.otherNames
 
     const label =
@@ -575,6 +782,7 @@ async function runMultiplayer() {
     const leave = stage === 1 ? findPartner : null   // after Round 1 you can't walk out on your partner by accident
     const onReady = () => {
       if (S.phase !== 'intro') return
+      clearTimeout(S.readyTimer)
       S.phase = 'ready-wait'
       mountWaiting(screen('waiting'), label, leave)
       showScreen('waiting')
@@ -584,12 +792,21 @@ async function runMultiplayer() {
     // Ready inside a scene: the scene shows the waiting line itself
     const readyIn = (sc) => () => {
       if (S.phase !== 'intro') return
+      clearTimeout(S.readyTimer)
       S.phase = 'ready-wait'
       if (sc && !sc.stopped && sc.setWaiting) sc.setWaiting(label)
       else { mountWaiting(screen('waiting'), label, leave); showScreen('waiting') }
       mp.writeReady(S.roomId, S.uid, stage)
       recheck()
     }
+
+    // Never taps Ready: go ahead anyway, so nobody is kept waiting
+    clearTimeout(S.readyTimer)
+    let goAhead = onReady
+    const roomId = S.roomId
+    S.readyTimer = setTimeout(() => {
+      if (S.phase === 'intro' && S.roomId === roomId && S.stage === stage) goAhead()
+    }, config.autoReadySeconds * 1000)
 
     if (S.room.mode === 'battle') {
       const players = mp.presentPlayers(S.room)
@@ -606,16 +823,18 @@ async function runMultiplayer() {
         mountInstructions(screen('instructions'), S.name, onReady)
         showScreen('instructions')
       })
+      if (sc) goAhead = () => readyIn(sc)()
     } else {
       // Becoming four: the other pair rolls in, the maze grows around you
       const g = groupLooks()
-      const plain = () => { mountGroup(screen('group'), stage, names, onReady); showScreen('group') }
+      const plain = () => { mountGroup(screen('group'), stage, names, onReady, g.partner?.name); showScreen('group') }
       if (!g.partner || g.others.length > 2) return plain()
       let sc = null
       sc = scene(() => four.becomeFour({
         colour: g.colour, partner: g.partner.name, myName: S.name,
         others: g.others, round: stage, onReady: () => readyIn(sc)(),
       }), plain)
+      if (sc) goAhead = () => readyIn(sc)()
     }
   }
 
@@ -662,6 +881,7 @@ async function runMultiplayer() {
     game.start(mp.seedFor(S.roomId, S.stage), grid)
     game.setAccelerate(S.battle || config.accelerateAllRounds)
     S.trail = S.stage === 1 && !S.battle ? { start: performance.now(), pts: {} } : null
+    S.roster ||= new Set(Object.keys(players))
     S.roundStart = performance.now()   // for the review after Round 1
     S.travelled = 0
     startRecording(me, grid)
@@ -706,6 +926,12 @@ async function runMultiplayer() {
     }
     game.setOthers(others)
     if (S.trail) bufferTrail(others)
+    // Someone's been added to the group: say so, or nobody would look for them
+    for (const id of Object.keys(players)) {
+      if (!S.roster || S.roster.has(id)) continue
+      S.roster.add(id)
+      setNotice(`${players[id].name} has been assigned to your group. Find them too.`, 8)
+    }
 
     const links = Object.keys(room.links?.[S.stage] || {})
       .map(key => key.split('__'))
@@ -1059,7 +1285,7 @@ async function runMultiplayer() {
     if (k === config.lastLinkRound) mp.writeTravelled(S.roomId, S.uid, S.travelled || 0).catch(console.error)
 
     showMessage({
-      label: k === 1 ? 'You found someone.' : 'You found each other.',
+      label: k === 1 ? 'You found someone! Well done!' : 'You found each other! Well done, team!',
       body: k === 1 && names[0] ? `Their name is ${joinNames(names)}.` : '',
       button: 'Continue',
       onButton: k === 1 ? goCheckin : afterFound,
@@ -1089,9 +1315,10 @@ async function runMultiplayer() {
   // a moment to arrive; one that never does is counted as average.)
   function goWork(tries = 0) {
     if (S.phase !== 'found') return
-    if (S.travelled === null) {                  // moved in after the round: no work at all
-      S.travelled = 0
-      mp.writeTravelled(S.roomId, S.uid, 0).catch(console.error)
+    if (S.travelled === null) {                  // moved in after the round: no work at all (or reloaded since: it's saved)
+      const saved = S.room?.players?.[S.uid]?.travelled
+      S.travelled = typeof saved === 'number' ? saved : 0
+      if (typeof saved !== 'number') mp.writeTravelled(S.roomId, S.uid, 0).catch(console.error)
     }
     const roomId = S.roomId
     const others = Object.entries(mp.presentPlayers(S.room || {})).filter(([id]) => id !== S.uid).map(([, p]) => p.travelled)
@@ -1128,11 +1355,13 @@ async function runMultiplayer() {
     if (!['seek', 'seek-wait', 'colour-wait', 'colour', 'found'].includes(S.phase)) return
     S.phase = 'bloom'
     const colour = verdict.colour
-    const pid = Object.keys(players).find(id => id !== S.uid)
+    const pid = Object.keys(players).find(id => id !== S.uid && !String(players[id].pair || '').includes('~'))
     const partner = S.otherNames[0] || ''
-    const text = verdict.kind === 'taken' ? VERDICT_TAKEN
+    const text = verdict.kind === 'taken' ? (players[S.uid]?.pick ? VERDICT_TAKEN : VERDICT_GIVEN)
       : verdict.winner === S.uid ? VERDICT_WON(partner) : VERDICT_LOST(partner)
     S.colour = colour
+    S.pair = S.roomId
+    note()
     mp.writeColourReady(S.roomId, S.uid, colour).catch(console.error)
     const next = () => {
       if (S.phase !== 'bloom') return
@@ -1169,11 +1398,30 @@ async function runMultiplayer() {
     if (S.room) maybeLead(S.room, mp.presentPlayers(S.room))   // look for another pair now
   }
 
+  // The odd one out, placed with a pair that already has each other: wears
+  // their colour, but is nobody's partner
+  function joinThePair(room) {
+    const colour = room.verdict?.colour || config.ink
+    S.colour = colour
+    S.pair = `${S.roomId}~${S.uid}`
+    S.phase = 'merge-wait'
+    note()
+    mountWaiting(screen('waiting'), seatedLine(S.otherNames))
+    showScreen('waiting')
+    mp.writeColourReady(S.roomId, S.uid, colour, S.pair).catch(console.error)
+  }
+
   // ── Finding each other in the room (after Round 1) ─────────────────
 
   function goSeek() {
+    if (S.room?.players?.[S.uid]?.together) {        // already said so (before a reload)
+      S.phase = 'seek-wait'
+      mountWaiting(screen('waiting'), SEEK_WAIT(S.otherNames))
+      showScreen('waiting')
+      return recheck()
+    }
     S.phase = 'seek'
-    mountSeek(screen('round2'), S.otherNames, () => {
+    S.seek = mountSeek(screen('round2'), S.otherNames, () => {
       if (S.phase !== 'seek') return
       S.phase = 'seek-wait'
       mountWaiting(screen('waiting'), SEEK_WAIT(S.otherNames))
@@ -1182,11 +1430,18 @@ async function runMultiplayer() {
       recheck()
     })
     showScreen('round2')
+    recheck()
   }
 
   // ── Pair colour (after that) ───────────────────────────────────────
 
   function goColour() {
+    if (S.room?.players?.[S.uid]?.pick) {            // already picked (before a reload)
+      S.phase = 'colour-wait'
+      mountWaiting(screen('waiting'), COLOUR_WAIT(S.otherNames[0] || 'the other person'))
+      showScreen('waiting')
+      return recheck()
+    }
     S.phase = 'colour'
     mountColour(screen('group'), S.otherNames[0] || '',
       (colour) => {
@@ -1196,6 +1451,7 @@ async function runMultiplayer() {
         mountWaiting(screen('waiting'), COLOUR_WAIT(S.otherNames[0] || 'the other person'))
         showScreen('waiting')
         mp.writePick(S.roomId, S.uid, colour).catch(console.error)
+        recheck()
       }, S.name)
     showScreen('group')
   }
@@ -1305,6 +1561,9 @@ async function runMultiplayer() {
     clearWhispers()
     stopLoop()
     S.phase = 'rejected'
+    S.done = true
+    setAway(null)
+    note()
     const text = W.rejectText(S.name, S.wish)
     const delay = 2 + W.rand(S.uid, `reject|${S.roomId}`) * 6
     if (input) input.setDisabled(null)
@@ -1439,7 +1698,7 @@ async function runMultiplayer() {
   async function runMerge(queue, roomId, room, size, k) {
     const compatible = queue === 'battles'
       ? () => true                                                     // any two teams
-      : (a, b) => (a === 2 || b === 2) && a + b <= config.maxGroup     // add a pair, up to 6
+      : (a, b) => (a === 2 || b === 2) && a + b <= config.maxGroupByHand     // pair + pair, or a pair that took in the odd one out + pair
     // If nobody comes: groups carry on as they are; teams end peacefully
     const carryOn = () => (queue === 'battles' ? mp.endPeacefully(roomId) : mp.advanceStage(roomId, k))
 
@@ -1489,7 +1748,12 @@ async function runMultiplayer() {
     leaveCurrentRoom()
     if (input) input.setDisabled(null)
     S.phase = 'left'
+    S.waitingSince = null
     showMessage({ label, button: 'Request a replacement', onButton: findPartner })
+    // …or it's requested for you (not if backstage took you out of the group)
+    clearTimeout(S.replaceTimer)
+    const gen = S.gen
+    if (!why) S.replaceTimer = setTimeout(() => { if (S.gen === gen && S.phase === 'left') findPartner() }, config.replacementSeconds * 1000)
     joinPerson(true)   // listed as "alone" so backstage can move me into a group
   }
 
@@ -1503,29 +1767,34 @@ async function runMultiplayer() {
     if (S.graceTimer) return
     const roomId = S.roomId
     const name = missing[0][1].name
-    S.graceNotice = `Waiting for ${name} to reconnect…`
-    if (S.phase === 'playing') setNotice(S.graceNotice, config.reconnectGraceSeconds)
+    // (a blip of a second or two doesn't need a screen of its own. Before you've
+    // met, you don't know their name)
+    const known = S.stage > 1 || !!room.found?.[1]
+    S.awayTimer = setTimeout(() => setAway(known ? name : 'Your friend'), 1500)
     S.graceTimer = setTimeout(() => {
       S.graceTimer = null
-      S.graceNotice = null
+      setAway(null)
       if (S.roomId !== roomId || ['finished', 'left', 'entry', 'gate', 'alone', 'rejected'].includes(S.phase)) return
       if (Object.keys(mp.presentPlayers(S.room)).length < 2) everyoneLeft()
     }, config.reconnectGraceSeconds * 1000)
   }
 
   function clearGrace() {
+    clearTimeout(S.awayTimer)
+    setAway(null)
     if (!S.graceTimer) return
     clearTimeout(S.graceTimer)
     S.graceTimer = null
-    if (S.notice && S.notice === S.graceNotice) setNotice(null)
-    S.graceNotice = null
   }
 
   // The whole room disappeared: a Reset, or everyone else is gone
   async function roomVanished() {
     const roomId = S.roomId
     if (await checkReset()) return
-    if (S.roomId === roomId && !['finished', 'left', 'entry', 'gate'].includes(S.phase)) everyoneLeft()
+    // my pair was joined to another while this phone was away: follow them
+    const went = await mp.takeForward(S.uid).catch(() => null)
+    if (went && S.roomId === roomId && !['ended', 'rejected'].includes(S.phase)) { S.roomId = null; return switchRoom(went) }
+    if (S.roomId === roomId && !['ended', 'rejected', 'finished', 'left', 'entry', 'gate'].includes(S.phase)) everyoneLeft()
   }
 
 }

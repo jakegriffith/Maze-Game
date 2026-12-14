@@ -142,13 +142,14 @@ const V = {
 }
 
 // Title card (a panel over the drifting maze)
+let autoQr = false            // went to the QR code by itself, because the game was already running
 const card = document.getElementById('title-card')
 card.querySelector('.title').textContent = TITLE
 card.querySelector('.subtitle').textContent = SUBTITLE
 card.querySelector('.subtitle').hidden = !SUBTITLE
 const beginBtn = card.querySelector('button')
 beginBtn.textContent = BEGIN
-beginBtn.addEventListener('click', () => { setMode('film'); syncAudio(true) })
+beginBtn.addEventListener('click', () => { autoQr = false; setMode('film'); syncAudio(true) })
 
 // The film's music: plays while the film plays, pauses with it, stops at the
 // end of the film or when the QR screen takes over. It plays straight through:
@@ -270,7 +271,9 @@ function followEnding(e, now) {
   if (!e && ending) { ending.stop(); ending = null; reportState() }
   if (!isNew || ending) return
   const late = now - (e.at || 0) > config.endingLateSeconds * 1000
-  if (first && late) return                // left over from earlier: this page was just opened
+  // just opened: hold the red moon again if it was played lately (this page was
+  // reloaded), but not if it's left over from an old rehearsal
+  if (first && now - (e.at || 0) > config.moonReturnMinutes * 60000) return
   if (V.mode === 'film') setMode('qr')     // so the film and its music don't carry on underneath
   ending = playEnding(document.body, { big: true, music: endingMusic, late })
   reportState()
@@ -333,8 +336,14 @@ async function watchLive() {
 
     START.run = () => admin.startSession()
     START.live = true
+    let epoch
     onValue(ref(db, 'lobby/session'), (snap) => {
       session = snap.val()
+      // Reloaded in the middle of the game: back to the QR code by itself
+      if (epoch === undefined && V.mode === 'title' && session?.open && !session.ending &&
+          serverNow() - (session.startedAt || 0) < config.gameReturnMinutes * 60000) { setMode('qr'); autoQr = true }
+      if (epoch !== undefined && epoch !== (session?.epoch ?? null) && autoQr && V.mode === 'qr') { autoQr = false; setMode('title') }
+      epoch = session?.epoch ?? null
       followEnding(session?.ending || null, serverNow())
       START.open = !!session?.open
       syncStart()

@@ -1,7 +1,7 @@
 export const config = {
   // Must match version.txt (both bumped on every push). The dashboard compares
   // them to tell you when it's running an old copy and needs a hard reload.
-  version: '2026-12-13.2',
+  version: '2026-12-13.3',
 
   // Maze
   gridSize: 12,        // cells per side in solo mode (multiplayer: see mazeSizes)
@@ -76,7 +76,13 @@ export const config = {
   battleRound: 3,        // the battle
   maxGroup: 4,           // groups grow by a pair, up to this size
   endingLateSeconds: 20, // a phone that hears about the ending later than this goes straight to the last picture
-  maxGroupByHand: 5,     // backstage can add one more, so an odd one out is never left over
+  maxGroupByHand: 5,     // one more can join (by itself, or from backstage), so an odd one out is never left over
+  moonReturnMinutes: 30, // a reloaded projector holds the red moon again if the ending played this recently
+  gameReturnMinutes: 90, // …and goes back to the QR code if the game started this recently
+  oddOneOutSeconds: 45,  // someone with no partner for this long joins a waiting pair, or a group in Round 2
+  autoReadySeconds: 45,  // someone who never taps Ready goes ahead by themselves after this long
+  replacementSeconds: 10, // your partner's gone: the new one is requested for you after this long
+  lostSeconds: 4,        // a phone with no connection for this long says so
   reconnectGraceSeconds: 25,  // a partner whose phone dropped (screen locked, wifi blip) has this long to come back
   pairSpreadSeconds: 5,  // when people are let in, they reach for a partner spread over this long (a full room at once is too much)
   mergeWaitSeconds: 60,  // how long to wait for another group / team before carrying on

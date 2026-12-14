@@ -23,10 +23,10 @@ import { buzz } from './scenes/kit.js'
 // Round 1 (anonymous): short, one line above the pad
 export const DIGS_ROUND1 = [
   'Most people found someone faster.',
-  'Don’t worry. We have participants with lower requirements.',
+  'Don’t worry. We have employees with lower requirements.',
   'Friendly reminder: try to seem more fun.',
   'Everyone else seems to be doing fine.',
-  'Some participants take longer to be liked. This is normal for you.',
+  'Some employees take longer to be liked. This is normal for you.',
 ]
 export const SECRET_LABEL = 'A private message for you.'
 export const HOLD = 'Hold here to read'
@@ -83,7 +83,7 @@ export const WORK_TEXT =
   'Your performance review is in!\n\n' +
   'You personally contributed {share} of your group’s work.\n\n' +
   'We expect 100% from everyone.\n\n' +
-  'Your conduct has been marked as unsatisfactory.'
+  'Your belonging has been marked as unsatisfactory.'
 
 // mine: my distance; all: everyone's, mine included (undefined = not known,
 // counted as average). spare: 0–1, used only if nobody moved at all.
@@ -112,7 +112,7 @@ export const checkinText = (seconds) => CHECKIN_TEXT.replace('{time}', timeInWor
 export const REJECT_LABEL = 'A message from The Maze™'
 export const REJECT_TEXT =
   'Hey {name}, you asked for “{wish}” in a friend.\n\n' +
-  'Unfortunately, you did not meet our benchmarks.\n\n' +
+  'Unfortunately, you did not meet our belonging benchmarks.\n\n' +
   'We are asking you to leave the company, effective immediately.\n\n' +
   'We wish you every success.'
 // Then the message goes, and this holds (with the twirling dots) until the

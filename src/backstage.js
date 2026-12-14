@@ -221,6 +221,44 @@ function box(key) {
   return `<input type="checkbox" data-key="${esc(key)}" ${S.sel.includes(key) ? 'checked' : ''}>`
 }
 
+// Who might need help right now, and what to press. seen: when each
+// situation was first noticed on this page.
+const seen = new Map()
+function troubles(ppl, w, finished) {
+  const now = Date.now(), live = new Set(), out = []
+  const lasting = (key, seconds) => {
+    live.add(key)
+    if (!seen.has(key)) seen.set(key, now)
+    const ms = now - seen.get(key)
+    return ms >= seconds * 1000 ? clock(ms) : null
+  }
+  if (session()?.open && !session().ending) {
+    if (w) { const t = lasting(`w:${w.uid}`, 30); if (t) out.push(`<b>${esc(w.name)}</b> has no partner yet (${t}). Their phone will join a group by itself when one has room. To place them now, tick them and a group, then press <i>Put them in this group</i>.`) }
+    for (const p of ppl.alone) { const t = lasting(`a:${p.uid}`, 30); if (t) out.push(`<b>${esc(p.name)}</b> is on their own (${t}). Ask them to tap the button on their phone, or tick them and a group, then press <i>Put them in this group</i>.`) }
+    for (const p of [...ppl.gate, ...ppl.holding]) { const t = lasting(`h:${p.uid}`, 30); if (t) out.push(`<b>${esc(p.name)}</b> hasn’t been let in (${t}). Ask them to reload the page, or press <i>Let in</i> under Lobby.`) }
+    for (const [id, room] of liveRooms()) {
+      const here = Object.keys(presentPlayers(room))
+      for (const [uid, p] of allNames(room)) {
+        if (!p.gone || finished[uid]) continue
+        const t = lasting(`g:${id}:${uid}`, 10)
+        if (t) out.push(`<b>${esc(p.name)}</b>’s phone has dropped out (${t}). Ask them to open the page or scan the code again: their place is kept.`)
+      }
+      if (!here.length || here.every(u => finished[u])) continue
+      const names = esc(here.map(u => room.players[u].name).join(' and '))
+      const met = !!room.found?.[1]
+      if (room.stage === 1 && met && !room.verdict) {
+        const t = lasting(`s:${id}`, 180)
+        if (t) out.push(`<b>${names}</b> have been finding each other in the room or picking a color for ${t}. Press <i>Move them on</i> on their row.`)
+      } else if (!room.found?.[room.stage]) {
+        const t = lasting(`m:${id}:${room.stage}`, 360)
+        if (t) out.push(`<b>${names}</b> have been in the Round ${room.stage} maze for ${t}. If they’re stuck, press <i>End this round</i> on their row.`)
+      }
+    }
+  }
+  for (const k of seen.keys()) if (!live.has(k)) seen.delete(k)
+  return out
+}
+
 function render() {
   // Don't swap the page out from under a click that's in progress
   if (S.pressing) return
@@ -246,6 +284,7 @@ function render() {
   }
   count.waiting = ppl.gate.length + ppl.holding.length + ppl.alone.length + (w ? 1 : 0)
   const everyoneDone = !!ses?.open && count.finished > 0 && count.playing === 0 && count.waiting === 0
+  const help = troubles(ppl, w, finished)
   const waitingToStart = ppl.gate.length + ppl.holding.length
   const startText = ses?.open
     ? `Started at ${ses.startedAt ? timeOfDay(ses.startedAt) : '…'}.`
@@ -353,6 +392,8 @@ function render() {
       <span class="version">Version ${esc(config.version)}</span>
     </header>
 
+    ${help.length ? `<div class="help"><p class="help-title">Might need help</p>${help.map(h => `<p>${h}</p>`).join('')}</div>` : ''}
+
     <h2>The show, in order</h2>
     <ol class="steps">
       <li class="${stepClass(1)}">
@@ -377,13 +418,13 @@ function render() {
         <div class="step-head"><span class="step-name">Start the game</span>
           ${ses?.open ? '' : '<button class="big" data-act="start">Start</button>'}</div>
         <p class="status">${esc(startText)}</p>
-        <p class="explain">Wait until most people have scanned in, then press Start (here, or <i>Start the game</i> under the QR code on the projector laptop). Everyone waiting is paired up and Round 1 begins on their phones. Anyone who scans later waits under <i>Scanned in after Start</i> below until you let them in.</p>
+        <p class="explain">Wait until most people have scanned in, then press Start (here, or <i>Start the game</i> under the QR code on the projector laptop). Everyone waiting is paired up and Round 1 begins on their phones. Anyone who scans later is let in by themselves.</p>
       </li>
       <li class="${stepClass(4)}">
         <div class="step-head"><span class="step-name">Is everyone finished?</span></div>
         <p class="counts"><b>${count.finished}</b> finished <span>·</span> <b>${count.playing}</b> still playing <span>·</span> <b>${count.waiting}</b> waiting</p>
         <p class="status">${everyoneDone ? 'Everyone is finished.' : !ses?.open ? 'The game hasn’t started.' : count.finished ? 'Some people are still going.' : 'No one has finished yet.'}</p>
-        <p class="explain">After Round 2 each person gets their review, is let go from the company, and is asked to return to their seat. Every phone then holds on the offboarding screen (twirling dots) until you play the ending (step 5). <i>Waiting</i> means they aren't in a group: look in the Lobby below and pair them, or put them in a group. If a group is stuck, use the button on its row under Rooms.</p>
+        <p class="explain">After Round 2 each person gets their review, is let go from the company, and is asked to return to their seat. Every phone then holds on the offboarding screen (twirling dots) until you play the ending (step 5). <i>Waiting</i> means they aren't in a group: their phone keeps looking for a group by itself, or you can place them from the Lobby below. If a group is stuck, use the button on its row under Rooms.</p>
       </li>
       <li class="${stepClass(5)}">
         <div class="step-head"><span class="step-name">The ending: out into the maze of life</span>
@@ -410,11 +451,11 @@ function render() {
     <h2>Lobby</h2>
     <div class="lobby">
       <div>
-        <h3>Scanned in after Start (waiting to be let in)</h3>
+        <h3>Scanned in after Start (normally let in by themselves)</h3>
         <div class="list">${list(ppl.holding, p => personRow(p, `<button data-act="letin" data-uid="${esc(p.uid)}">Let in</button>`))}</div>
         ${ppl.holding.length ? '<p style="margin-top:8px"><button data-act="letall">Let everyone in</button></p>' : ''}
         ${ses?.open ? '' : `<h3>At the gate (waiting for Start)</h3><div class="list">${list(ppl.gate, p => personRow(p))}</div>`}
-        <h3>Let in, waiting for a partner (the odd one out stays here)</h3>
+        <h3>Waiting for a partner (after 45 s, joins a group by themselves)</h3>
         <div class="list">${w ? `<div class="row"><label>${box(`w:${w.uid}`)}${esc(w.name)}</label></div>` : '<span class="empty">No one.</span>'}</div>
         <h3>Alone (their partner or group left)</h3>
         <div class="list">${list(ppl.alone, p => personRow(p))}</div>

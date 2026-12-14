@@ -8,7 +8,7 @@ import { db } from './firebase.js'
 import { config, gridFor } from './config.js'
 import {
   newPlayer, presentPlayers, createRoom, leaveQueue, advanceStage,
-  endPeacefully, writeFound, battlePlayer, carryPlayer
+  endPeacefully, writeFound, battlePlayer, carryPlayer, forwardDropped
 } from './multiplayer.js'
 
 const roomRef   = (id)  => ref(db, `rooms/${id}`)
@@ -209,6 +209,7 @@ export async function mergeNow(idA, idB) {
     stageAt: Date.now(),
     players,
   })
+  await forwardDropped([a, b], newId)
   await update(roomRef(idA), { next: newId })
   await update(roomRef(idB), { next: newId })
 }

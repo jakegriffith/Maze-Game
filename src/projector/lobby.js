@@ -1,19 +1,20 @@
 // The QR screen on the projector, on the 1920×1080 stage.
-// The QR code in the middle, "Scan with your phone." under it, two friends on
-// a trampoline (left) and two on a seesaw (right).
+// The QR code in the middle, with two corners of the film's office beside it:
+// one dot alone in its cubicle (left), three at the water cooler (right).
 // Everyone who has scanned and typed their name rolls in from the side and
 // goes to sleep in a row along the bottom, with their name under them.
 // When they're let into the game they wake, hop and go.
 
 import { seg, hump } from './util.js'
+import { drawOfficeCorners } from './opening-retraining.js'
 
-const SCAN = 'Scan with your phone.'
+const SCAN = 'Scan with your phone to begin your training.'
 const LOCAL = 'This is a local test address. Phones can’t open it. Use the live site for phones.'
 
 const ROLL_SPEED = 520       // px per second while rolling in
 const ROW_Y = 1000           // where the sleeping arrivals rest (bottom of the dots)
 const D = 30                 // arrival dot size
-const G = 860, TX = 330, SX = 1590
+let warned = false
 
 function ball(ctx, cx, bottom, d, sx = 1, sy = 1, alpha = 1) {
   if (alpha <= 0) return
@@ -24,33 +25,6 @@ function ball(ctx, cx, bottom, d, sx = 1, sy = 1, alpha = 1) {
   ctx.beginPath(); ctx.arc(0, -d / 2, d / 2, 0, Math.PI * 2); ctx.fillStyle = '#111'; ctx.fill()
   ctx.restore()
 }
-function line(ctx, path, w) {
-  ctx.lineWidth = w; ctx.strokeStyle = '#111'; ctx.lineCap = 'round'; ctx.lineJoin = 'round'
-  ctx.beginPath(); path(); ctx.stroke()
-}
-
-function playground(ctx, t) {
-  const top = G - 78
-  let dip = 0
-  ;[[TX - 38, 0], [TX + 38, 0.5]].forEach(([x, off]) => {
-    const u = ((t / 1.5 + off) % 1 + 1) % 1, contact = Math.max(0, 1 - Math.min(u, 1 - u) / 0.09)
-    dip = Math.max(dip, 26 * contact)
-    ball(ctx, x, top + 26 * contact - 4 * u * (1 - u) * 240, 44, 1 + 0.22 * contact, 1 - 0.26 * contact)
-  })
-  line(ctx, () => { ctx.moveTo(TX - 150, top); ctx.quadraticCurveTo(TX, top + 2 * dip, TX + 150, top) }, 3)
-  line(ctx, () => {
-    ctx.moveTo(80, G); ctx.lineTo(600, G); ctx.moveTo(1320, G); ctx.lineTo(1840, G)
-    ctx.moveTo(TX - 125, top); ctx.lineTo(TX - 125, G); ctx.moveTo(TX + 125, top); ctx.lineTo(TX + 125, G)
-    ctx.moveTo(SX - 38, G); ctx.lineTo(SX, G - 58); ctx.lineTo(SX + 38, G); ctx.closePath()
-  }, 2)
-  const py = G - 58, ph = 2 * Math.PI * t / 2.6, th = 0.24 * Math.sin(ph), c = Math.cos(th), s = Math.sin(th)
-  line(ctx, () => { ctx.moveTo(SX - 230 * c, py - 230 * s); ctx.lineTo(SX + 230 * c, py + 230 * s) }, 4)
-  ;[[-195, Math.max(0, -Math.sin(ph))], [195, Math.max(0, Math.sin(ph))]].forEach(([d, up]) => {
-    const hop = 34 * Math.pow(Math.max(0, Math.sin(ph * 2 + (d < 0 ? Math.PI / 2 : -Math.PI / 2))), 6) * up
-    ball(ctx, SX + d * c + 22 * s, py + d * s - hop, 44)
-  })
-}
-
 // qrImage: an <img> of the QR code. local: show the "local address" note.
 export function createLobby(qrImage, local) {
   const arrivals = new Map()     // uid → { name, born, x, startX, target, leftAt }
@@ -91,7 +65,7 @@ export function createLobby(qrImage, local) {
     ctx.fillText(SCAN, 960, 800)
     if (local) { ctx.font = '18px Georgia, serif'; ctx.fillStyle = '#6b655c'; ctx.fillText(LOCAL, 960, 1066) }
     ctx.globalAlpha = 1
-    playgroundAlpha(ctx, t, alpha)
+    try { drawOfficeCorners(ctx, t, alpha) } catch (err) { if (!warned) { warned = true; console.error(err) } }
 
     const n = order.length
     for (const [uid, a] of arrivals) {
@@ -137,12 +111,6 @@ export function createLobby(qrImage, local) {
         ctx.globalAlpha = 1
       }
     }
-  }
-
-  function playgroundAlpha(ctx, t, alpha) {
-    ctx.globalAlpha = alpha
-    playground(ctx, t)
-    ctx.globalAlpha = 1
   }
 
   return { setWaiting, draw, count: () => order.length }

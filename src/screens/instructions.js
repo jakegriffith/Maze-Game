@@ -3,9 +3,9 @@
 
 const INTRO_TEXT = (name) =>
   `Time to find a friend, ${name}! ` +
-  `You won’t see any other participants at first. ` +
-  `Roll around until you bump into one.`
-const INTRO_BUTTON = 'Let’s find a friend'
+  `Use the arrows to roll your dot. Your friend is in this maze, but you can’t see them. ` +
+  `After a few seconds, look for their trail.`
+const INTRO_BUTTON = 'Let’s find a friend!'
 
 export function mountInstructions(container, name, onReady) {
   container.innerHTML = `

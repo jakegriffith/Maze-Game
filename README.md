@@ -43,7 +43,7 @@ The maze QR keeps the three big corner squares and the small alignment square so
 
 ## The Experience, Start to Finish
 
-1. **The laptop opens on a title card**: *The Maze™*, over a slowly drifting maze with dots finding their way through it. It waits there until you press **Begin**. Then the re-training film plays: a dot is born, dropped into an office chair, and the whole office turns into a maze. *"Otherwise, we’ll have to let you go."* It ends on the QR code, with a trampoline and a seesaw on either side.
+1. **The laptop opens on a title card**: *The Maze™*, over a slowly drifting maze with dots finding their way through it. It waits there until you press **Begin**. Then the re-training film plays: a dot is born, dropped into an office chair, and the whole office turns into a maze. *"Otherwise, we’ll have to let you go."* It ends on the QR code, with two corners of the same office on either side: one dot alone at its desk, three at the water cooler.
 2. **"Hello Players!"** A welcome screen, then **"What should we call you?"** The player types a name. From this first tap on, the phone's screen stays on.
 3. **Your dot is born.** The phone goes dark, a point of light beats (the phone buzzes with it), floods the screen, and a black dot appears with your name under it: *"This is you."* Then it falls asleep: *"Rest here until everyone arrives."* At the same moment, on the projector, your dot rolls in along the bottom of the QR screen with your name and goes to sleep there. Late arrivals (after Start) see *"Rest here. You'll be let in soon."*; once let in and waiting for a partner, *"Rest here. We're finding someone for you."*
 4. **Start** (backstage): the sleeping dots on the projector hop away as people are let in and paired.
@@ -61,6 +61,17 @@ The maze QR keeps the three big corner squares and the small alignment square so
 16. **The maze of life.** When you press **Play the ending**, every phone and the projector play the same 20 seconds: *"Your time with the company has ended."* A button, *Exit the program*, presses itself. You walk in through a dark doorway and round one corner. Then the corridor opens out: its lines become the edges of a stone maze, a red moon comes up, and *"Welcome to the maze of life."* The words and the music go, and the picture (`images/red-moon.jpg`) holds until **Reset session**. Only the moon's glow breathes, very faintly. The words and timing are at the top of `src/ending.js`.
 
 **How groups grow:** after Round 1 and the color, a pair joins the longest-waiting other pair to make a group of 4. If nobody is ready within **60 seconds**, the pair plays Round 2 as two.
+
+**On the day:** see [RUNSHEET.md](RUNSHEET.md).
+
+**When things go wrong, by themselves:**
+- **A phone loses its connection:** after 4 seconds it says *"We seem to have lost you. Stay right there. We’re reconnecting you."* until it's back (`src/scenes/holding.js`). Its partner sees *"Sam has stepped away"* for up to 25 seconds, then gets a new partner.
+- **A page is reloaded or closed:** it goes back to where it was, until the next Reset (`src/memory.js`).
+- **No partner (an odd number):** the dot gets up and looks around. After 45 seconds it joins a waiting pair, or a group in Round 2 (up to 5).
+- **Someone never taps Ready:** it goes ahead after 45 seconds.
+- **Late arrivals** let themselves in once the game has started, even if the dashboard is closed.
+- **The projector is reloaded:** it goes back to the QR code during the game, or to the red moon after the ending.
+- **The dashboard** lists who **might need help**, and what to press.
 
 **If someone leaves:** the rest of the group keeps playing, and the round ends when everyone still there is linked. A phone that drops its connection gets 25 seconds to come back. If you're the last one left before Round 2, you get a button to find someone else (and the dashboard can put you in a group). If you're the last one left in Round 2, you're let go straight away, like everyone else.
 
@@ -122,7 +133,7 @@ The top of the dashboard is **the show, in order**: five numbered steps, each wi
 
 1. **Reset session** (click twice to confirm). Clears everything from last time; every open phone goes back to the beginning.
 2. **The opening film.** Buttons: *Play the opening from the start*, *Pause* / *Carry on playing*, *Back 10 s*, *Forward 10 s*, *Skip to the QR code*, *Back to the title card*. The status line says what the projector is showing ("Playing the film: 0:42 of 1:36"), or that the projector page isn't open.
-3. **Start.** People who scan in wait at the gate (listed under *At the gate*). Press Start when most are in: everyone is paired and Round 1 begins. Later arrivals wait under *Scanned in after Start*: press **Let in** next to a name, or **Let everyone in**.
+3. **Start.** People who scan in wait at the gate (listed under *At the gate*). Press Start when most are in: everyone is paired and Round 1 begins. Later arrivals are let in by themselves.
 4. **Is everyone finished?** A live count: *31 finished · 6 still playing · 2 waiting*. *Waiting* means they aren't in a group: pair them, or put them in one. If a pair is stuck finding each other in the room or picking a color, press **Move them on** on its row.
 5. **The ending: out into the maze of life.** Press **Play the ending** twice, once people are back in their seats. It takes everyone at once, wherever they are, and can't be stopped. Afterwards the red moon holds on every phone and the projector until you press **Reset session**, so don't press that until the next group has taken over. The music comes from the projector laptop and fades out as the picture settles; phones are silent.
 
