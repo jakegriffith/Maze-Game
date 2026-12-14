@@ -57,7 +57,7 @@ The maze QR keeps the three big corner squares and the small alignment square so
 12. **Becoming four.** The other pair rolls in from the edge as rings, with their names. The four huddle, a maze grows up around them, and everyone is lifted to a different corner; the others vanish, your partner stays. Then Round 2's rules and Ready. (A pair nobody joined within 60 seconds just sees the maze grow around the two of them.)
 13. **The maze (Round 2).** Your partner is always visible in your color; the other pair appears as rings once you bump into them. **"You found each other."**
 14. **Your performance review**: *"You personally contributed 23.4% of your group’s work. We expect 100% from everyone."* The number is real: how far your dot rolled, out of everyone's in the group.
-15. **Let go.** A few seconds apart, each phone gets: *"Hey Sam, you asked for “someone kind” in a friend. Unfortunately, you did not meet our benchmarks. We are asking you to leave the company, effective immediately."* Then *"Please return to your seat."* There is no button. The dashboard counts them as **finished**, and they hold there until you play the ending.
+15. **Let go.** A few seconds apart, each phone gets: *"Hey Sam, you asked for “someone kind” in a friend. Unfortunately, you did not meet our benchmarks. We are asking you to leave the company, effective immediately."* Then the message fades and four small dots twirl like a loading sign: *"Please return to your seat. Please keep your phone on while we load our offboarding process."* There is no button. The dashboard counts them as **finished**, and they hold there until you play the ending.
 16. **The maze of life.** When you press **Play the ending**, every phone and the projector play the same 20 seconds: *"Your time with the company has ended."* A button, *Exit the program*, presses itself. You walk in through a dark doorway and round one corner. Then the corridor opens out: its lines become the edges of a stone maze, a red moon comes up, and *"Welcome to the maze of life."* The words and the music go, and the picture (`images/red-moon.jpg`) holds until **Reset session**. Only the moon's glow breathes, very faintly. The words and timing are at the top of `src/ending.js`.
 
 **How groups grow:** after Round 1 and the color, a pair joins the longest-waiting other pair to make a group of 4. If nobody is ready within **60 seconds**, the pair plays Round 2 as two.
@@ -88,7 +88,7 @@ All wording lives in `src/screens/` and `src/main.js` and can be changed freely.
 - `COLOUR_TITLE`, `COLOUR_BODY` in `src/screens/colour.js` (choosing a color together)
 - `QUESTION_TITLE`, `QUESTION_TEXT`, `QUESTION_DONE`, `WAIT_FOR_GROUP` in `src/screens/question.js` (the group question)
 - `SEEK_TITLE`, `SEEK_BODY`, `SEEK_BUTTON` in `src/screens/round2.js` (finding your partner in the room)
-- `CHECKIN_TEXT`, `WORK_TEXT`, `REJECT_TEXT`, `SEAT` in `src/whispers.js` (too slow, your review, being let go, back to your seat)
+- `CHECKIN_TEXT`, `WORK_TEXT`, `REJECT_TEXT`, `SEAT`, `OFFBOARDING` in `src/whispers.js` (too slow, your review, being let go, back to your seat)
 - `FINAL_WAIT` in `src/screens/final.js` (waiting for the way back)
 - The way back's words: `SAY`, `HINT`, `ARRIVE`, `ALL_HOME`, `SEAT`, `LOOK` at the top of `src/scenes/light.js`
 - The other scenes' words sit at the top of each file in `src/scenes/` (arrive.js, meeting.js, bloom.js, four.js); the resting lines before Round 1 are `REST_*` in `src/main.js`

@@ -115,8 +115,10 @@ export const REJECT_TEXT =
   'Unfortunately, you did not meet our benchmarks.\n\n' +
   'We are asking you to leave the company, effective immediately.\n\n' +
   'We wish you every success.'
-// Then this comes up at the bottom and stays until the ending is started
+// Then the message goes, and this holds (with the twirling dots) until the
+// ending is started from the dashboard
 export const SEAT = 'Please return to your seat.'
+export const OFFBOARDING = 'Please keep your phone on while we load our offboarding process.'
 
 export function rejectText(name, wish) {
   const w = String(wish || '').trim().replace(/[.!?…\s]+$/, '') || 'someone'

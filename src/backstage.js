@@ -383,7 +383,7 @@ function render() {
         <div class="step-head"><span class="step-name">Is everyone finished?</span></div>
         <p class="counts"><b>${count.finished}</b> finished <span>·</span> <b>${count.playing}</b> still playing <span>·</span> <b>${count.waiting}</b> waiting</p>
         <p class="status">${everyoneDone ? 'Everyone is finished.' : !ses?.open ? 'The game hasn’t started.' : count.finished ? 'Some people are still going.' : 'No one has finished yet.'}</p>
-        <p class="explain">After Round 2 each person gets their review, is let go from the company, and is asked to return to their seat. Their phone holds there until you start the ending (step 5). <i>Waiting</i> means they aren't in a group: look in the Lobby below and pair them, or put them in a group. If a group is stuck, use the button on its row under Rooms.</p>
+        <p class="explain">After Round 2 each person gets their review, is let go from the company, and is asked to return to their seat. Every phone then holds on the offboarding screen (twirling dots) until you play the ending (step 5). <i>Waiting</i> means they aren't in a group: look in the Lobby below and pair them, or put them in a group. If a group is stuck, use the button on its row under Rooms.</p>
       </li>
       <li class="${stepClass(5)}">
         <div class="step-head"><span class="step-name">The ending: out into the maze of life</span>

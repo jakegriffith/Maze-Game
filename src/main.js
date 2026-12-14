@@ -1297,7 +1297,7 @@ async function runMultiplayer() {
   }
 
   // Let go: your dot rolls in with a message quoting what you wanted in a
-  // friend, then "Please return to your seat." Each phone at its own moment (seeded), a few seconds apart. There's
+  // friend, then "Please return to your seat." and the twirling dots. Each phone at its own moment (seeded), a few seconds apart. There's
   // no way out of it: people hold here until backstage moves everyone on.
   // Listed as finished, so backstage can see who has got to the end.
   function goRejected() {
@@ -1311,8 +1311,8 @@ async function runMultiplayer() {
     mp.writeFinished(S.uid, S.name).catch(console.error)
     scene(() => rejected({
       colour: S.colour || config.ink, label: W.REJECT_LABEL, text,
-      last: W.SEAT, delay,
-    }), () => showMessage({ label: W.REJECT_LABEL, body: `${text}\n\n${W.SEAT}` }))
+      hold: { title: W.SEAT, note: W.OFFBOARDING }, delay,
+    }), () => showMessage({ label: W.REJECT_LABEL, body: `${text}\n\n${W.SEAT}\n\n${W.OFFBOARDING}` }))
   }
 
   // Read the secret: off to the middle of the room, to wait forever
